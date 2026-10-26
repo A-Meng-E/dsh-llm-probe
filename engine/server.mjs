@@ -197,6 +197,12 @@ const server = http.createServer(async (req, res) => {
   };
 
   try {
+    // ── 引擎身份（插件用它确认 8787 上跑的是自己的内嵌引擎，而不是旧的独立服务）──
+    if (url === '/__identity' && method === 'GET') {
+      const pkg = await readJSON(path.join(HERE, 'package.json'));
+      return json(200, { engine: 'llm-probe-engine', dataDir: DATA, pid: process.pid, version: pkg?.version ?? null });
+    }
+
     // ── 页面 ──
     if ((url === '/' || url === '/index.html' || url === '/dashboard.html') && method === 'GET') {
       const html = await readText(WEB);

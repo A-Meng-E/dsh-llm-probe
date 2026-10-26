@@ -231,6 +231,21 @@ const SKIN_PROFILES = {
 
 ## 7. 常见问题
 
+**面板提示「端口 8787 已被其它巡检服务占用」**
+说明这台机器上还有旧的独立巡检工具在跑（`start-dashboard-autostart.vbs` 开机自启那套，同样是 node，同样占 8787）。插件从 v1.4.1 起用 `GET /__identity` 校验引擎身份与数据目录，碰到旧服务会直接报冲突并暂停自动巡检；旧版本没有这层校验，会误判成自己的引擎，于是看板读到旧数据、自己的 `status.json` 永不更新，调度器每 60 秒触发一轮 —— 这就是「间隔看起来不到 10 分钟」的原因。
+
+退役旧服务（插件已完全替代它，旧数据不删）：
+
+```powershell
+netstat -ano | findstr :8787      # 取最后一列的 PID
+taskkill /PID <PID> /T /F
+# 删开机自启（注册表 + 启动文件夹）
+Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name DSH-Dashboard
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\start-dashboard-autostart.vbs"
+```
+
+或者给插件换端口：`cordis.patch.yml` 里写 `port: 8788`。
+
 **面板显示「巡检服务未连接」**
 8787 上没有健康实例，且自动拉起失败了。先单独跑 `node "<插件目录>\engine\server.mjs" --port 8787 --data "<数据目录>"` 看报错；端口被占时改 `config.port`。面板上的「重试」会重新探测并再次尝试拉起。
 
