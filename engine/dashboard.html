@@ -3,353 +3,859 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>大模型接口巡检</title>
+<title>大模型巡检 · 接口可用性看板</title>
 <style>
-:root{
-  /* ── 令牌桥 ─────────────────────────────────────────────────────────────
-     插件在 iframe 内把 DSH 主题令牌映射成下面这组 --p-*；
-     这里给的是**浅色**默认值（插件默认外观 = 浅色）。
-     想回到旧的深色独立页面：给 <html> 加 data-theme="dark"，或直接改下面这组值。 */
-  --p-bg-base:#f6f7f9;      --p-bg-card:#ffffff;   --p-bg-card2:#eef1f5;
-  --p-border:#e2e6ec;       --p-border-strong:#c9d0da;
-  --p-fg:#1b1f27;           --p-fg-muted:#5b6472;  --p-on-accent:#fff;
-  --p-accent:#2f6fe4;       --p-accent-2:#7b61ff;  --p-danger-fill:#dc2626;
-  --p-font-family:"Segoe UI",system-ui,sans-serif;  --p-font-size:13px;
-  --p-hover:rgba(17,24,39,.05); --p-hover-strong:rgba(17,24,39,.035);
-  --p-mask:rgba(15,23,42,.35);      --p-shadow:rgba(15,23,42,.18);
-  --p-radius:8px;           --p-card-filter:none;
+  :root{
+    --bg:#f6f7f9; --card:#fff; --line:#e9ebef; --line-soft:#f1f3f6;
+    --txt:#1c2126; --txt-2:#46505a; --txt-3:#8a929b;
+    --primary:#2f6fed; --primary-weak:#eaf1fe;
+    --ok:#12a150; --ok-bg:#e9f8ef; --warn:#d97706; --warn-bg:#fff5e6;
+    --bad:#dc2626; --bad-bg:#feecec;
+    --r:14px; --sp:0 0 0 0;
+    --mono:Consolas,"SF Mono",Monaco,"Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font:13.5px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  a{color:var(--primary);text-decoration:none}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#d8dce2;border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:#c3c9d1}
 
-  /* ── 旧变量名（保持不变，只改为引用 --p-*） ── */
-  --bg:var(--p-bg-base); --panel:var(--p-bg-card); --panel2:var(--p-bg-card2); --line:var(--p-border);
-  --txt:var(--p-fg); --dim:var(--p-fg-muted);
-  --ok:#0f7b4f; --bad:#c0392b; --warn:#8a5a00;
-  --primary:var(--p-accent); --accent:var(--p-accent-2); --chat:var(--p-accent);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{background:var(--bg);color:var(--txt);font:var(--p-font-size)/1.5 var(--p-font-family);display:flex;min-height:100vh}
+  /* ── 骨架 ── */
+  .topbar{height:56px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;
+    border-bottom:1px solid var(--line);position:fixed;top:0;left:0;right:0;z-index:50}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;white-space:nowrap}
+  .brand .mk{width:22px;height:22px;border-radius:7px;background:var(--primary);color:#fff;
+    display:grid;place-items:center;font-size:12px}
+  .brand small{font-weight:400;color:var(--txt-3);font-size:12px;margin-left:2px}
+  .health{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--txt-3)}
+  .health .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+  .topbar .sp{flex:1}
+  .topbar .meta{font-size:12px;color:var(--txt-3);white-space:nowrap}
 
-/* ── Sidebar ── */
-#sidebar{width:190px;min-width:190px;background:var(--panel);border-right:1px solid var(--line);
-  display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-#sidebar .brand{font-size:14px;font-weight:600;color:var(--primary);padding:18px 18px 14px;border-bottom:1px solid var(--line)}
-#sidebar .brand small{display:block;font-size:11px;color:var(--dim);font-weight:400;margin-top:2px}
-#sidebar nav{flex:1;padding:10px 0}
-#sidebar nav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;
-  padding:11px 18px;border:0;background:none;color:var(--dim);cursor:pointer;font-size:13px;
-  border-left:3px solid transparent;transition:.15s}
-#sidebar nav button:hover{background:var(--p-hover);color:var(--txt)}
-#sidebar nav button.active{color:var(--primary);border-left-color:var(--primary);background:rgba(59,130,246,.1)}
-#sidebar .foot{padding:12px 18px;font-size:11px;color:var(--dim);border-top:1px solid var(--line);line-height:1.6}
+  .sidebar{position:fixed;top:56px;left:0;bottom:0;width:212px;background:#fff;border-right:1px solid var(--line);
+    padding:14px 12px 20px;overflow:auto;z-index:40}
+  .navg{font-size:11px;color:var(--txt-3);padding:10px 10px 6px;letter-spacing:.06em}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;color:var(--txt-2);font-size:13px}
+  .nav a:hover{background:#f4f6fa;color:var(--txt)}
+  .nav a.on{background:var(--primary-weak);color:var(--primary);font-weight:600}
+  .nav a .ico{width:18px;text-align:center;font-size:13px;opacity:.9}
+  .nav a .cnt{margin-left:auto;font-size:11px;color:var(--txt-3);background:#f1f3f6;border-radius:20px;padding:0 7px}
+  .nav a.on .cnt{background:#dbe7fd;color:var(--primary)}
+  .sbfoot{position:absolute;left:12px;right:12px;bottom:14px;font-size:11px;color:var(--txt-3);line-height:1.9;
+    border-top:1px solid var(--line-soft);padding-top:10px}
 
-/* ── Content ── */
-#content{flex:1;overflow-y:auto;height:100vh}
-.page{display:none;padding:22px 30px 48px}
-.page.active{display:block}
-.page h2{font-size:15px;font-weight:600;margin:0 0 14px}
-.page h2:not(:first-child){margin-top:26px}
+  .main{margin-left:212px;padding:56px 0 0}
+  .inner{max-width:1360px;margin:0 auto;padding:22px 26px 90px}
+  .page{display:none}
+  .page.on{display:block}
 
-/* ── Cards ── */
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
-.card .label{font-size:12px;color:var(--dim);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
-.card .val{font-size:26px;font-weight:700;line-height:1.2}
-.card .sub{font-size:12px;color:var(--dim);margin-top:6px}
-.val.ok{color:var(--ok)} .val.bad{color:var(--bad)} .val.warn{color:var(--warn)}
+  /* ── 页头 ── */
+  .phead{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}
+  .phead h1{margin:0;font-size:20px;letter-spacing:.2px}
+  .phead p{margin:3px 0 0;color:var(--txt-3);font-size:12.5px}
+  .phead .sp{flex:1}
 
-/* ── Table ── */
-table{width:100%;border-collapse:collapse;font-size:12px;background:var(--panel2);border-radius:8px;overflow:hidden}
-th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{color:var(--dim);font-weight:500;font-size:11px;background:var(--panel)}
-tr:last-child td{border-bottom:0}
-tr:hover td{background:var(--p-hover-strong)}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)} .dot.unk{background:var(--warn)}
-.badge{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;border:1px solid var(--line);color:var(--dim)}
-.badge.chat{color:var(--chat);border-color:var(--p-border-strong)}
-.num{font-variant-numeric:tabular-nums}
-.dim{color:var(--dim)}
-.err{color:var(--bad);white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;max-width:520px;vertical-align:top}
-.sec{font-size:12px;color:var(--dim);margin:16px 0 8px}
-.stale{color:var(--warn)}
-.empty{color:var(--dim);padding:14px;text-align:center;background:var(--panel2);border-radius:8px}
+  /* ── 通用件 ── */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+  .card + .card{margin-top:14px}
+  .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line-soft)}
+  .hd h2{margin:0;font-size:14px;font-weight:700}
+  .hd .sp{flex:1}
+  .hd .sub{font-size:11.5px;color:var(--txt-3)}
+  .bd{padding:16px 18px}
+  .bd.tight{padding:0}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:8px;
+    border:1px solid var(--line);background:#fff;color:var(--txt);font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .btn:hover{border-color:#cfd6e0;background:#fbfcfe}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{background:#2661d8}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--txt-2)}
+  .btn.ghost:hover{background:#f2f5fa;color:var(--txt)}
+  .btn.danger{color:var(--bad);border-color:#f3c9c9;background:#fff}
+  .btn.danger:hover{background:var(--bad-bg)}
+  .btn.sm{height:28px;padding:0 10px;font-size:12px}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .btn.lk{border:0;background:none;color:var(--primary);padding:0;height:auto;font-size:12px}
+  input[type=text],input[type=password],input[type=number],input[type=file],select,textarea{
+    width:100%;font:inherit;font-size:12.5px;color:var(--txt);background:#fff;
+    border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none;transition:border-color .15s}
+  input:focus,select:focus,textarea:focus{border-color:#a9c2f5;box-shadow:0 0 0 3px #eef4ff}
+  textarea{resize:vertical;line-height:1.7}
+  input.w-s,select.w-s{width:96px}input.w-m,select.w-m{width:220px}input.w-l,select.w-l{width:320px}
+  select{cursor:pointer}
+  .tag{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:20px;font-size:11px;
+    background:#f1f3f6;color:var(--txt-2);white-space:nowrap}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}
+  .tag.warn{background:var(--warn-bg);color:var(--warn)}
+  .tag.bad{background:var(--bad-bg);color:var(--bad)}
+  .tag.ro{background:#f6f7f9;color:var(--txt-3);border:1px dashed #e2e6ec}
+  .tag.new{background:#f3edff;color:#7c3aed}
+  .seg{display:inline-flex;background:#f1f3f6;border-radius:9px;padding:2px}
+  .seg button{border:0;background:none;font:inherit;font-size:12px;color:var(--txt-2);padding:4px 11px;
+    border-radius:7px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 11px;font-size:12px;
+    color:var(--txt-2);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .dim{color:var(--txt-3)}
+  .mono{font-family:var(--mono);font-size:11.5px}
+  .empty{padding:34px;text-align:center;color:var(--txt-3);font-size:12.5px}
+  .hint{font-size:11.5px;color:var(--txt-3);margin-top:6px;line-height:1.7}
+  .err{color:var(--bad)}
 
-/* ── Forms / buttons ── */
-.btn{background:var(--primary);color:var(--p-on-accent);border:0;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:12px;transition:.15s}
-.btn:hover{filter:brightness(1.1)}
-.btn:active{transform:translateY(1px)}
-.btn.ghost{background:var(--panel);color:var(--txt);border:1px solid var(--line)}
-.btn.danger{background:var(--p-danger-fill)}
-.btn.sm{padding:3px 10px;font-size:11px}
-.form-row{display:flex;gap:12px;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap}
-.fg{display:flex;flex-direction:column;gap:5px}
-.fg label{font-size:11px;color:var(--dim)}
-.fg input,.fg select,.fg textarea{background:var(--panel);border:1px solid var(--line);color:var(--txt);
-  padding:7px 10px;border-radius:6px;font-size:12px;font-family:inherit}
-.fg input:focus,.fg select:focus,.fg textarea:focus{outline:none;border-color:var(--primary)}
-.fg textarea{min-width:340px;resize:vertical}
-.topbar{display:flex;gap:10px;align-items:center;margin-bottom:16px}
-.card-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-.hint{font-size:11px;color:var(--dim);margin-top:4px}
-input[type=checkbox]{transform:scale(1.15);cursor:pointer;accent-color:var(--primary)}
-.custom-tag{color:var(--accent);font-size:11px}
+  .row{display:grid;grid-template-columns:186px minmax(0,1fr);gap:18px;align-items:start;
+    padding:14px 0;border-bottom:1px solid var(--line-soft)}
+  .row:last-child{border-bottom:0}
+  .row .lab b{display:block;font-weight:600;font-size:13px}
+  .row .lab span{display:block;font-size:11.5px;color:var(--txt-3);margin-top:2px}
+  .row .fld{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+  .fldcol{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0}
+  .recv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+  .fldmini{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .fldmini span{font-size:11.5px;color:var(--txt-3)}
+  .ctablewrap{border:1px solid var(--line);border-radius:9px;overflow:hidden;width:100%}
+  .ctable{width:100%;border-collapse:collapse;font-size:12.5px}
+  .ctable thead th{background:#fafbfc;color:var(--txt-3);font-weight:500;font-size:11.5px;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+  .ctable td{padding:6px 10px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  .ctable tbody tr:last-child td{border-bottom:0}
+  .ctable input[type=text]{padding:4px 8px;font-size:12px}
+  .ctable .tag{font-size:11px}
+  .addbar{display:flex;gap:8px;align-items:center;width:100%}
+  .addbar input[type=text]{flex:1 1 180px;min-width:0}
+  .addbar .btn{flex:0 0 auto}
 
-/* ── Toast ── */
-#toast{position:fixed;right:20px;bottom:20px;background:var(--panel);border:1px solid var(--line);
-  padding:11px 18px;border-radius:9px;display:none;z-index:50;box-shadow:0 8px 24px var(--p-shadow);max-width:420px}
-#toast.show{display:block}
+  /* ── KPI ── */
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .kpi{border:1px solid var(--line);border-radius:var(--r);background:#fff;padding:13px 15px;min-width:0}
+  .kpi .k{font-size:11.5px;color:var(--txt-3)}
+  .kpi .v{font-size:21px;font-weight:700;margin-top:3px}
+  .kpi .v small{font-size:11.5px;font-weight:400;color:var(--txt-3);margin-left:3px}
+  .kpi .d{font-size:11px;color:var(--txt-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kpi.bad .v{color:var(--bad)} .kpi.warn .v{color:var(--warn)} .kpi.ok .v{color:var(--ok)}
 
-/* ── Modal ── */
-#modal{position:fixed;inset:0;background:var(--p-mask);display:none;align-items:center;justify-content:center;z-index:40}
-#modal.show{display:flex}
-#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;width:640px;max-width:92vw;max-height:88vh;overflow:auto}
-#modal h3{margin:0 0 4px;font-size:14px}
-#modal .form-row{margin-bottom:0}
-#modal .fg textarea{min-width:0;width:100%}
-#modal .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+  /* ── 表格 ── */
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  th{font-size:11.5px;font-weight:600;color:var(--txt-3);background:#fcfcfd;white-space:nowrap}
+  tbody tr:hover{background:#fcfcfe}
+  #home-bad td:last-child{max-width:560px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  td.num,th.num{text-align:right;font-family:var(--mono);font-size:12px}
+  .tbl-wrap{overflow:auto}
+
+  /* ── 日志 ── */
+  .logbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line-soft)}
+  .logbar .sp{flex:1}
+  #log-q{flex:0 0 240px;width:240px}
+  #log-lines{flex:0 0 132px;width:132px}
+  .logview{background:#0f172a;color:#cbd5e1;font-family:var(--mono);font-size:12px;line-height:1.8;
+    max-height:480px;overflow:auto;padding:8px 0}
+  .lg{display:grid;grid-template-columns:64px 78px 54px minmax(0,1fr);gap:10px;padding:1px 14px;
+    white-space:pre-wrap;word-break:break-word}
+  .lg:hover{background:rgba(148,163,184,.08)}
+  .lg .ts{color:#64748b;font-size:11.5px}
+  .lg .lv{font-weight:700;font-size:10.5px;letter-spacing:.03em}
+  .lv.INFO{color:#60a5fa} .lv.WARN{color:#fbbf24} .lv.ERROR{color:#f87171}
+  .lg.err{background:rgba(248,113,113,.10);box-shadow:inset 3px 0 0 #f87171}
+  .lg.wrn{box-shadow:inset 3px 0 0 #fbbf24}
+  .lg .src{color:#a78bfa}
+  .mark{background:#fde68a;color:#78350f;border-radius:3px}
+  .logfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;
+    border-top:1px solid var(--line-soft);background:#fcfcfd;font-size:11.5px;color:var(--txt-3);flex-wrap:wrap}
+  .errrow{display:grid;grid-template-columns:88px 62px minmax(0,1fr) 74px;gap:10px;align-items:center;
+    padding:9px 0;border-bottom:1px dashed var(--line-soft);font-size:12px}
+  .errrow:last-child{border-bottom:0}
+  .errrow .m{font-family:var(--mono);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ── 模板预览 ── */
+  .tpl{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px}
+  .tplitem{padding:12px 0;border-bottom:1px dashed var(--line-soft)}
+  .tplitem .lab{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:7px}
+  .tplitem .cnt{margin-left:auto;font-size:11px;color:var(--txt-3);font-family:var(--mono)}
+  .tplitem .cnt.over{color:var(--bad);font-weight:700}
+  .vars{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+  .vars b{font-family:var(--mono);font-size:10.5px;font-weight:500;background:#f2f0ff;color:#6d28d9;
+    border-radius:5px;padding:1px 6px}
+  .jbcard{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff}
+  .jbcard .who{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--txt-3);margin-bottom:7px}
+  .jbcard .who b{color:var(--txt-2);font-weight:600}
+  .jbcard h4{margin:0 0 5px;font-size:14.5px}
+  .jbcard p{margin:0;font-size:12.5px;color:var(--txt-2);line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  .jbcard .foot{display:flex;justify-content:space-between;margin-top:12px;font-size:10.5px;color:var(--txt-3);
+    font-family:var(--mono)}
+.sheetrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:12px;align-items:center;
+    padding:8px 0;border-bottom:1px dashed var(--line-soft)}
+  .sheetrow:last-child{border-bottom:0}
+  .sheetrow .ord{font-size:11px;color:var(--txt-3);font-family:var(--mono);text-align:right}
+  .sheetrow .dim{font-size:11.5px;white-space:nowrap}
+  .sheetrow .mv{display:flex;gap:2px}
+  .sheetrow input[type=text]{width:100%}
+  .tpl2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,430px);gap:22px}
+  .tpledit .tplitem:first-child{padding-top:0}
+  .tplprev .pvlabel{font-size:11px;font-weight:600;color:var(--txt-3);letter-spacing:.02em;margin-bottom:7px}
+  .tplprev textarea{font-family:var(--mono)}
+  .md{font-size:12.5px;color:var(--txt-2);line-height:1.75;word-break:break-word}
+  .md h2,.md h3,.md h4,.md h5{margin:10px 0 6px;color:var(--txt);line-height:1.4}
+  .md h2{font-size:15px} .md h3{font-size:13.5px} .md h4,.md h5{font-size:12.5px}
+  .md p{margin:6px 0}
+  .md ul{margin:6px 0;padding-left:18px} .md li{margin:2px 0}
+  .md hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+  .md table{border-collapse:collapse;width:100%;margin:6px 0;font-size:11.5px}
+  .md th,.md td{border:1px solid var(--line-soft);padding:4px 8px;text-align:left}
+  .md th{background:var(--bg-soft)}
+  .md blockquote{margin:8px 0;padding:6px 10px;border-left:3px solid var(--brand);background:var(--bg-soft);
+    color:var(--txt-2);border-radius:0 6px 6px 0}
+  .mailpv{border:1px solid var(--line);border-radius:10px;background:#fff;padding:0;overflow:hidden;
+    max-height:340px;overflow-y:auto}
+  .mailpv .mailhd{font-size:11px;color:var(--txt-3);padding:8px 12px;border-bottom:1px solid var(--line-soft);
+    background:var(--bg-soft);font-family:var(--mono);position:sticky;top:0}
+  .mailpv > :not(.mailhd){transform:scale(.92);transform-origin:top left;width:108%}
+  .tpltextarea{font-size:12px;line-height:1.6}
+  .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:9px;padding:10px 12px;
+    font-size:11.5px;line-height:1.7}
+
+  /* ── 抽屉 / 弹窗 ── */
+  .drawer{position:fixed;inset:0;z-index:200;display:none}
+  .drawer.on{display:block}
+  .drawer .mask{position:absolute;inset:0;background:rgba(16,24,40,.32)}
+  .drawer .panel{position:absolute;top:0;right:0;bottom:0;width:min(520px,92vw);background:#fff;
+    box-shadow:-8px 0 30px rgba(16,24,40,.14);display:flex;flex-direction:column}
+  .drawer .dh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .drawer .dh h3{margin:0;font-size:14px}
+  .drawer .db{flex:1;overflow:auto;padding:6px 18px 18px}
+  .drawer .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);background:#fcfcfd}
+  .ff{display:flex;flex-direction:column;gap:6px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+  .ff:last-child{border-bottom:0}
+  .ff label{font-size:12px;font-weight:600}
+  .ff .hint{margin:0}
+
+  /* ── 脏条 / toast ── */
+  .dirtybar{position:fixed;left:0;right:0;bottom:0;z-index:150;display:none;align-items:center;gap:14px;
+    padding:11px 22px;background:#111827;color:#e5e7eb;font-size:12.5px;box-shadow:0 -6px 20px rgba(16,24,40,.14)}
+  .dirtybar.on{display:flex}
+  .dirtybar b{color:#fff}
+  .dirtybar .sp{flex:1}
+  .dirtybar .btn{border-color:rgba(255,255,255,.22);background:transparent;color:#e5e7eb}
+  .dirtybar .btn:hover{background:rgba(255,255,255,.08)}
+  .dirtybar .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  #toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,14px);z-index:300;background:#111827;color:#fff;
+    padding:9px 16px;border-radius:9px;font-size:12.5px;opacity:0;pointer-events:none;transition:all .22s;max-width:78vw}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:1100px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tpl{grid-template-columns:minmax(0,1fr)}
+    .tpl2{grid-template-columns:minmax(0,1fr)}
+    .row{grid-template-columns:minmax(0,1fr)}
+  }
 </style>
 </head>
 <body>
-<div id="sidebar">
-  <div class="brand">🔍 大模型巡检<small>接口可用性看板</small></div>
-  <nav>
-    <button data-page="home" class="active" onclick="showPage('home',this)">📊 首页</button>
-    <button data-page="detail" onclick="showPage('detail',this)">📋 详情页</button>
-    <button data-page="config" onclick="showPage('config',this)">⚙️ 配置</button>
+
+<header class="topbar">
+  <div class="brand"><span class="mk">巡</span>大模型巡检<small>接口可用性看板</small></div>
+  <div class="health"><span class="dot" id="tb-dot"></span><span id="tb-health">引擎检测中…</span></div>
+  <div class="sp"></div>
+  <div class="meta" id="tb-meta">—</div>
+  <button class="btn sm" data-go="logs">查看日志</button>
+  <button class="btn sm primary" id="btn-run">⚡ 立即巡检</button>
+</header>
+
+<aside class="sidebar">
+  <div class="navg">看板</div>
+  <nav class="nav">
+    <a href="#" data-go="home" class="on"><span class="ico">▦</span>总览</a>
+    <a href="#" data-go="detail"><span class="ico">☰</span>模型详情</a>
+    <a href="#" data-go="logs"><span class="ico">≡</span>运行日志<span class="cnt" id="nav-log-badge">0</span></a>
   </nav>
-  <div class="foot">
-    <div id="foot-gen">—</div>
-    <div id="foot-round">—</div>
+  <div class="navg">配置</div>
+  <nav class="nav">
+    <a href="#" data-go="probe"><span class="ico">◷</span>巡检设置</a>
+    <a href="#" data-go="alert"><span class="ico">✉</span>告警与通知</a>
+    <a href="#" data-go="tpl"><span class="ico">✎</span>文案模板</a>
+    <a href="#" data-go="models"><span class="ico">◈</span>模型清单<span class="cnt" id="nav-model-count">—</span></a>
+    <a href="#" data-go="keys"><span class="ico">⚿</span>密钥管理</a>
+    <a href="#" data-go="adv"><span class="ico">⚙</span>高级</a>
+  </nav>
+  <div class="sbfoot" id="sbfoot">插件 v? · 端口 ?<br>数据目录 —</div>
+</aside>
+
+<main class="main">
+  <div class="inner">
+
+    <!-- ═════ 总览 ═════ -->
+    <section class="page on" id="pg-home">
+      <div class="phead">
+        <div><h1>总览</h1><p id="home-sub">最近一轮结果与机房可用率</p></div>
+        <div class="sp"></div>
+      </div>
+      <div class="kpis" id="home-kpis"></div>
+      <div class="card" style="margin-top:14px">
+        <div class="hd"><h2>机房可用率</h2><div class="sp"></div><span class="sub" id="home-sheet-sub"></span></div>
+        <div class="bd" id="home-sheets"></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>本轮不可用</h2><div class="sp"></div><span class="sub" id="home-bad-sub"></span></div>
+        <div class="bd tight" id="home-bad"></div>
+      </div>
+    </section>
+
+    <!-- ═════ 模型详情 ═════ -->
+    <section class="page" id="pg-detail">
+      <div class="phead">
+        <div><h1>模型详情</h1><p id="detail-sub">最近一轮逐条指标</p></div>
+        <div class="sp"></div>
+        <span class="tag ro">只读</span>
+      </div>
+      <div class="chips" id="detail-tabs" style="margin-bottom:12px"></div>
+      <div class="card"><div class="bd tight tbl-wrap" id="detail-rows"></div></div>
+    </section>
+
+    <!-- ═════ 运行日志 ═════ -->
+    <section class="page" id="pg-logs">
+      <div class="phead">
+        <div><h1>运行日志</h1><p>引擎输出、巡检轮次、推送日志；默认跟随最新，暂停后可往上翻</p></div>
+        <div class="sp"></div>
+        <span class="tag ro" id="log-state">跟随中</span>
+      </div>
+      <div class="kpis" id="log-kpis"></div>
+      <div class="card" style="margin-top:14px">
+        <div class="hd"><h2>日志流</h2><div class="sp"></div>
+          <span class="sub">sk- 密钥自动打码 · 单行最多 500 字</span></div>
+        <div class="logbar">
+          <div class="seg" id="log-source">
+            <button data-src="engine" class="on">引擎日志</button>
+            <button data-src="engine.1">上一份</button>
+            <button data-src="rounds">巡检轮次</button>
+            <button data-src="jingban">京办推送</button>
+          </div>
+          <div class="chips" id="log-level">
+            <button class="chip on" data-lv="ALL">全部</button>
+            <button class="chip" data-lv="INFO">INFO</button>
+            <button class="chip" data-lv="WARN">WARN</button>
+            <button class="chip" data-lv="ERROR">ERROR</button>
+          </div>
+          <input type="text" id="log-q" placeholder="搜索：模型名 / runId / 关键字">
+          <select id="log-lines">
+            <option value="200">最近 200 行</option>
+            <option value="500">最近 500 行</option>
+            <option value="1000">最近 1000 行</option>
+          </select>
+        </div>
+        <div class="logview" id="log-view"><div class="empty" style="color:#64748b">加载中…</div></div>
+        <div class="logfoot">
+          <span id="log-foot">—</span>
+          <span style="display:flex;gap:8px;align-items:center">
+            <button class="btn sm" id="log-pause">⏸ 暂停</button>
+            <button class="btn sm ghost" id="log-bottom">↓ 滚到底</button>
+            <button class="btn sm ghost" id="log-copy">复制</button>
+            <button class="btn sm ghost" id="log-dl">下载</button>
+            <button class="btn sm" id="log-more">加载更早</button>
+          </span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>最近错误</h2><div class="sp"></div><span class="sub">来自当前日志源的 ERROR 行</span></div>
+        <div class="bd" id="log-errors"></div>
+      </div>
+    </section>
+
+    <!-- ═════ 巡检设置 ═════ -->
+    <section class="page" id="pg-probe">
+      <div class="phead">
+        <div><h1>巡检设置</h1><p>所有改动先进草稿，点右下角「保存更改」后生效；探测类设置从下一轮开始生效</p></div>
+        <div class="sp"></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>巡检节奏</h2><div class="sp"></div><span class="sub" id="probe-now"></span></div>
+        <div class="bd">
+          <div class="row">
+            <div class="lab"><b>巡检间隔</b><span>两轮之间的最短间隔</span></div>
+            <div class="fld">
+              <div class="seg" id="p-int-seg">
+                <button data-v="5">5 分钟</button><button data-v="10">10 分钟</button>
+                <button data-v="15">15 分钟</button><button data-v="30">30 分钟</button>
+                <button data-v="custom">自定义</button>
+              </div>
+              <input type="number" class="w-s" id="p-int" min="1" max="1440" step="1">
+              <span class="dim">分钟</span>
+              <div class="hint" style="flex-basis:100%">允许 1–1440 分钟。改动不会重置已排定的下一轮。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>单请求超时</b><span>超过即记为失败</span></div>
+            <div class="fld">
+              <input type="number" class="w-m" id="p-timeout" min="1000" max="300000" step="1000">
+              <span class="dim">毫秒</span>
+              <div class="hint" style="flex-basis:100%">允许 1000–300000 毫秒。大模型冷启动较慢，建议不低于 60000 毫秒。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>调度方式</b><span>由插件内定时器驱动</span></div>
+            <div class="fld">
+              <span class="tag ro" id="p-mode">随 DSH 运行（auto）</span>
+              <div class="hint" style="flex-basis:100%">没有使用 Windows 计划任务；DSH 退出后巡检暂停，重新打开自动续上。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>并发与引擎</b><span>只读信息</span></div>
+            <div class="fld">
+              <span class="tag ro">并发 8 路（代码内固定）</span>
+              <span class="tag ro" id="p-port">端口 —</span>
+              <span class="tag ro" id="p-data">数据目录 —</span>
+              <div class="hint" style="flex-basis:100%">这三项不在看板里改，避免与宿主注册信息不一致。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════ 告警与通知 ═════ -->
+    <section class="page" id="pg-alert">
+      <div class="phead">
+        <div><h1>告警与通知</h1><p>邮件与京办各自独立开关，互不影响</p></div>
+        <div class="sp"></div>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>通道总览</h2><div class="sp"></div><span class="sub">改动先存草稿</span></div>
+        <div class="bd"><div class="kpis" id="chan-kpis"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="hd">
+          <h2>邮件告警</h2>
+          <span class="tag ro">SMTP</span>
+          <div class="sp"></div>
+          <label class="dim" style="display:flex;align-items:center;gap:7px;font-size:12px">
+            <input type="checkbox" id="a-enable" style="width:auto"> 启用邮件告警
+          </label>
+        </div>
+        <div class="bd">
+          <div class="row">
+            <div class="lab"><b>SMTP 服务器</b><span>发信服务器地址</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" id="a-host" placeholder="smtp.example.com">
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>端口与加密</b><span>465 走隐式 TLS，587 走 STARTTLS</span></div>
+            <div class="fld">
+              <input type="number" class="w-s" id="a-port" min="1" max="65535">
+              <label class="dim" style="display:flex;align-items:center;gap:6px;font-size:12px">
+                <input type="checkbox" id="a-secure" style="width:auto"> 使用 SSL/TLS
+              </label>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>发件人账号</b><span>SMTP 登录账号</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" id="a-user" placeholder="alert@company.com">
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>授权码</b><span>明文存于 overrides.json</span></div>
+            <div class="fld">
+              <input type="password" class="w-l" id="a-pass" placeholder="邮箱授权码">
+              <div class="warnbox" style="flex-basis:100%">口令以明文保存在数据目录的 overrides.json 中，请确保数据目录权限可控。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>发件人显示名</b><span>收件人看到的发信人</span></div>
+            <div class="fld">
+              <input type="text" class="w-m" id="a-from" placeholder="大模型接口巡检">
+              <span class="tag new">新增</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>收件人</b><span>邮件推送给谁，可逐条停用</span></div>
+            <div class="fld fldcol">
+              <div class="ctablewrap">
+                <table class="ctable">
+                  <thead><tr>
+                    <th style="width:52px">推送</th><th style="width:300px">邮箱</th><th>备注（谁 / 用途）</th><th style="width:60px"></th>
+                  </tr></thead>
+                  <tbody id="a-recv-rows"></tbody>
+                </table>
+              </div>
+              <div class="addbar">
+                <input type="text" id="a-recv-new" placeholder="新增邮箱，如 ops@company.com">
+                <input type="text" id="a-recv-note" placeholder="备注（可选），回车也能添加">
+                <button class="btn sm" id="a-recv-add">＋ 添加</button>
+                <span class="dim" id="a-recv-count" style="margin-left:auto"></span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>告警阈值</b><span>过滤瞬时抖动</span></div>
+            <div class="fld">
+              <span class="dim">连续失败</span>
+              <input type="number" class="w-s" id="a-fail" min="1" max="100">
+              <span class="dim">次告警</span>
+              <span class="dim" style="margin-left:14px">连续成功</span>
+              <input type="number" class="w-s" id="a-recover" min="1" max="100">
+              <span class="dim">次恢复</span>
+              <div class="hint" style="flex-basis:100%">同一模型在恢复前不会重复告警；状态保存在 alert-state.json。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>自检</b><span>用当前草稿值发一封</span></div>
+            <div class="fld">
+              <button class="btn" id="a-test">发送测试邮件</button>
+              <span class="dim" id="a-hint"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd">
+          <h2>京办 / 统一门户</h2>
+          <div class="sp"></div>
+          <label class="dim" style="display:flex;align-items:center;gap:7px;font-size:12px">
+            <input type="checkbox" id="j-enable" style="width:auto"> 启用
+          </label>
+          <label class="dim" style="display:flex;align-items:center;gap:7px;font-size:12px">
+            <input type="checkbox" id="j-dryrun" style="width:auto"> 试运行（只记日志）
+          </label>
+        </div>
+        <div class="bd">
+          <div class="row">
+            <div class="lab"><b>推送渠道</b><span>卡片发到哪里</span></div>
+            <div class="fld">
+              <div class="seg" id="j-channel">
+                <button data-v="IN_SITE">统一门户</button>
+                <button data-v="JINGBAN">京办</button>
+                <button data-v="BOTH">两者都发</button>
+              </div>
+              <div class="hint" style="flex-basis:100%">对应接口的 channel（IN_SITE / JINGBAN / BOTH），同一套平台 API。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>平台地址</b><span>统一门户内网域名</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" id="j-base">
+              <span class="tag ro">接口路径固定 /api/v1/open/notices</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>落地页路由</b><span>点卡片后打开哪里</span></div>
+            <div class="fld">
+              <input type="text" class="w-m" id="j-detail">
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>接收人</b><span>用户 ID / 角色编码 / 部门 ID</span></div>
+            <div class="fld fldcol">
+              <div class="ctablewrap">
+                <table class="ctable">
+                  <thead><tr>
+                    <th style="width:52px">推送</th><th style="width:96px">类型</th><th style="width:220px">ID / 编码</th><th>备注（谁 / 部门）</th><th style="width:60px"></th>
+                  </tr></thead>
+                  <tbody id="j-recv-rows"></tbody>
+                </table>
+              </div>
+              <div class="addbar">
+                <select id="j-recv-type" style="width:120px">
+                  <option value="userIds">用户 ID</option>
+                  <option value="roleCodes">角色编码</option>
+                  <option value="deptIds">部门 ID</option>
+                </select>
+                <input type="text" id="j-recv-new" placeholder="ID / 编码">
+                <input type="text" id="j-recv-note" placeholder="备注（可选）">
+                <button class="btn sm" id="j-recv-add">＋ 添加</button>
+                <span class="dim" id="j-recv-count" style="margin-left:auto"></span>
+              </div>
+              <div class="hint">至少勾选一个；开放接口禁止全员广播（allFlag 一律剔除）。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>X-API-Key</b><span>单独存 jingban.key</span></div>
+            <div class="fld">
+              <input type="password" class="w-l" id="j-key" placeholder="粘贴 Key 后点右侧保存">
+              <button class="btn sm" id="j-key-save">保存 Key</button>
+              <span class="dim" id="j-key-hint"></span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>自检</b><span>忽略试运行，真实发送一条</span></div>
+            <div class="fld">
+              <button class="btn" id="j-test">发送测试通知</button>
+              <button class="btn ghost" id="j-refresh">刷新最近通知</button>
+              <span class="dim" id="j-hint"></span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>最近通知</b><span>来自平台 page 接口</span></div>
+            <div class="fld fldcol"><div id="j-notices" style="width:100%;font-size:12px">—</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════ 文案模板 ═════ -->
+    <section class="page" id="pg-tpl">
+      <div class="phead">
+        <div><h1>文案模板</h1><p>左侧编辑、右侧实时预览。京办/统一门户为 markdown（正文 ≤2000 字），邮件为 HTML（正文 ≤20000 字）</p></div>
+        <div class="sp"></div>
+        <span class="tag new">新增</span>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>京办 / 统一门户</h2><div class="sp"></div>
+          <span class="sub">标题 ≤12 字 · 正文 ≤2000 字 · markdown 渲染</span></div>
+        <div class="bd">
+          <div class="tpl2">
+            <div class="tpledit">
+              <div class="tplitem">
+                <div class="lab">告警标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-a">0 / 12</span></div>
+                <input type="text" id="t-jbt-alert" data-tpl="alertTitle" placeholder="留空使用内置标题">
+              </div>
+              <div class="tplitem">
+                <div class="lab">告警正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-a">0 / 2000</span></div>
+                <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置文案"></textarea>
+                <div class="vars">变量：<b>{{count}}</b><b>{{names}}</b><b>{{name}}</b><b>{{reason}}</b><b>{{ok}}</b><b>{{total}}</b><b>{{okRatio}}</b><b>{{runId}}</b><b>{{time}}</b><b>{{threshold}}</b><b>{{gateway}}</b><b>{{models_table}}</b><b>{{models_list}}</b></div>
+              </div>
+              <div class="tplitem">
+                <div class="lab">恢复标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-r">0 / 12</span></div>
+                <input type="text" id="t-jbt-recover" data-tpl="recoverTitle" placeholder="留空使用内置标题">
+              </div>
+              <div class="tplitem">
+                <div class="lab">恢复正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-r">0 / 2000</span></div>
+                <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置文案"></textarea>
+                <div class="vars">变量：<b>{{count}}</b><b>{{names}}</b><b>{{ok}}</b><b>{{total}}</b><b>{{okRatio}}</b><b>{{runId}}</b><b>{{time}}</b><b>{{models_table}}</b><b>{{models_list}}</b></div>
+              </div>
+              <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                <button class="btn sm" id="t-jb-sample">填入示例模板</button>
+                <button class="btn sm ghost" id="t-jb-default">恢复默认文案</button>
+                <button class="btn sm ghost" id="t-jb-clear">全部留空</button>
+              </div>
+            </div>
+            <div class="tplprev">
+              <div class="pvlabel">告警通知 · 预览</div>
+              <div class="jbcard">
+                <div class="who"><span class="tag">检</span><b>大模型接口巡检</b> · 通知</div>
+                <h4 id="pv-jb-title-a">—</h4>
+                <div class="md" id="pv-jb-body-a">—</div>
+                <div class="foot"><span id="pv-jb-time-a"></span><span id="pv-jb-run-a"></span></div>
+              </div>
+              <div class="pvlabel" style="margin-top:16px">恢复通知 · 预览</div>
+              <div class="jbcard">
+                <div class="who"><span class="tag">检</span><b>大模型接口巡检</b> · 通知</div>
+                <h4 id="pv-jb-title-r">—</h4>
+                <div class="md" id="pv-jb-body-r">—</div>
+                <div class="foot"><span id="pv-jb-time-r"></span><span id="pv-jb-run-r"></span></div>
+              </div>
+              <div class="warnbox" style="margin-top:12px" id="pv-jb-warn">
+                标题超过 12 字或正文超过 2000 字会被保存拦截，不再等到推送时才失败。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>邮件通知</h2><div class="sp"></div>
+          <span class="sub">主题 ≤200 字 · HTML 正文 ≤20000 字 · 留空回退内置版式</span></div>
+        <div class="bd">
+          <div class="tpl2">
+            <div class="tpledit">
+              <div class="tplitem">
+                <div class="lab">告警邮件主题<span class="cnt" id="c-sub-a">0 / 200</span></div>
+                <input type="text" id="t-subj-alert" data-tplmail="subjectAlert" placeholder="留空使用内置主题">
+                <div class="vars">变量：<b>{{name}}</b><b>{{status}}</b><b>{{failStreak}}</b><b>{{error}}</b><b>{{time}}</b></div>
+              </div>
+              <div class="tplitem">
+                <div class="lab">恢复邮件主题<span class="cnt" id="c-sub-r">0 / 200</span></div>
+                <input type="text" id="t-subj-recover" data-tplmail="subjectRecover" placeholder="留空使用内置主题">
+                <div class="vars">变量：<b>{{name}}</b><b>{{status}}</b><b>{{latencyMs}}</b><b>{{duration}}</b><b>{{time}}</b></div>
+              </div>
+              <div class="tplitem">
+                <div class="lab">告警邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-a">0 / 20000</span></div>
+                <textarea id="t-body-alert" data-tplmail="bodyAlert" rows="9" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/接口地址/检测时间/连续失败次数/错误详情）"></textarea>
+                <div class="vars">变量：<b>{{name}}</b><b>{{url}}</b><b>{{status}}</b><b>{{error}}</b><b>{{failStreak}}</b><b>{{latencyMs}}</b><b>{{duration}}</b><b>{{time}}</b><b>{{runId}}</b><b>{{models_rows}}</b><b>{{models_list}}</b></div>
+              </div>
+              <div class="tplitem">
+                <div class="lab">恢复邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-r">0 / 20000</span></div>
+                <textarea id="t-body-recover" data-tplmail="bodyRecover" rows="7" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/恢复时间/故障持续时长/当前响应延迟）"></textarea>
+                <div class="vars">变量：<b>{{name}}</b><b>{{url}}</b><b>{{status}}</b><b>{{latencyMs}}</b><b>{{duration}}</b><b>{{time}}</b><b>{{models_rows}}</b></div>
+              </div>
+              <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                <button class="btn sm" id="t-mail-sample">载入内置版式（可改）</button>
+                <button class="btn sm ghost" id="t-mail-clear">全部留空</button>
+              </div>
+            </div>
+            <div class="tplprev">
+              <div class="pvlabel">告警邮件 · 预览</div>
+              <div class="mailpv" id="pv-mail-a"></div>
+              <div class="pvlabel" style="margin-top:16px">恢复邮件 · 预览</div>
+              <div class="mailpv" id="pv-mail-r"></div>
+              <div class="hint" style="margin-top:10px">预览是浏览器渲染结果；邮件客户端可能忽略部分内联样式。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════ 模型清单 ═════ -->
+    <section class="page" id="pg-models">
+      <div class="phead">
+        <div><h1>模型清单</h1><p>按机房子页；机房名称可改（只改显示名，不动数据）</p></div>
+        <div class="sp"></div>
+        <span class="dim" id="m-summary"></span>
+      </div>
+      <div class="card">
+        <div class="logbar">
+          <input type="text" class="w-m" id="m-q" placeholder="搜索模型 / 服务 / 端点…">
+          <div class="chips" id="m-chips">
+            <button class="chip on" data-chip="all">全部</button>
+            <button class="chip" data-chip="excluded">已排除</button>
+            <button class="chip" data-chip="custom">自定义</button>
+            <button class="chip" data-chip="failing">当前异常</button>
+            <button class="chip" data-chip="nokey">缺密钥</button>
+          </div>
+          <div class="sp"></div>
+          <button class="btn sm" id="m-batch-inc">批量纳入</button>
+          <button class="btn sm" id="m-batch-exc">批量排除</button>
+          <button class="btn sm primary" id="m-add">＋ 添加模型</button>
+        </div>
+        <div class="logbar" style="padding-top:10px">
+          <div class="chips" id="m-tabs"></div>
+          <div class="sp"></div>
+          <button class="btn sm ghost" id="m-sheet-toggle">⚙ 机房设置</button>
+        </div>
+        <div id="m-sheetpanel" style="display:none;border-bottom:1px solid var(--line-soft);background:#fcfcfd">
+          <div class="bd">
+            <div class="sub" style="margin-bottom:10px;font-size:11.5px;color:var(--txt-3)">
+              显示名可改；原名只读。改名只写 settings.sheetLabels，物理子表名不动 —— probes.jsonl / keys.json 里存的是原始子表名。
+            </div>
+            <div id="m-sheetrows"></div>
+          </div>
+        </div>
+        <div class="tbl-wrap" id="m-rows"></div>
+      </div>
+    </section>
+
+    <!-- ═════ 密钥管理 ═════ -->
+    <section class="page" id="pg-keys">
+      <div class="phead">
+        <div><h1>密钥管理</h1><p>按子表配置默认 Key；手动模型可在编辑抽屉里单独指定</p></div>
+        <div class="sp"></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>子表默认 Key</h2><div class="sp"></div><span class="sub" id="k-sub"></span></div>
+        <div class="bd" id="k-rows"></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>单独指定</h2></div>
+        <div class="bd dim" id="k-custom" style="font-size:12px">—</div>
+      </div>
+      <div class="fld" style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button class="btn primary" id="k-save">保存 Key</button>
+      </div>
+    </section>
+
+    <!-- ═════ 高级 ═════ -->
+    <section class="page" id="pg-adv">
+      <div class="phead">
+        <div><h1>高级</h1><p>只读运行信息与不可撤销的危险操作</p></div>
+        <div class="sp"></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>运行信息</h2><span class="tag ro">只读</span></div>
+        <div class="bd">
+          <div class="row">
+            <div class="lab"><b>目录与端口</b><span>来自引擎 /api/status</span></div>
+            <div class="fld">
+              <span class="tag ro" id="adv-data">数据目录 —</span>
+              <span class="tag ro" id="adv-port">端口 —</span>
+              <span class="tag ro" id="adv-ver">版本 —</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>数据新鲜度</b><span>最近一轮 / 清单生成</span></div>
+            <div class="fld">
+              <span class="tag ro" id="adv-status">—</span>
+              <span class="tag ro" id="adv-catalog">—</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>配置备份</b><span>导出 / 导入 settings 段</span></div>
+            <div class="fld">
+              <button class="btn" id="adv-export">导出配置 JSON</button>
+              <button class="btn" id="adv-import">导入配置</button>
+              <input type="file" id="adv-file" accept=".json" style="display:none">
+              <div class="hint" style="flex-basis:100%">导入只会覆盖 settings（巡检间隔、告警、京办、文案模板、机房显示名），不会动模型覆盖项。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lab"><b>危险操作</b><span>不可撤销</span></div>
+            <div class="fld">
+              <button class="btn danger" id="adv-reset-alert">清空告警状态（alert-state.json）</button>
+              <button class="btn danger" id="adv-reset-tpl">恢复默认文案</button>
+              <div class="hint" style="flex-basis:100%">清空后所有模型会按「首次失败」重新计数，下一轮可能重新告警一次。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </div>
+</main>
+
+<div class="dirtybar" id="dirtybar">
+  <b id="dirty-n">0</b><span id="dirty-txt">项改动待保存</span>
+  <div class="sp"></div>
+  <button class="btn sm" id="dirty-discard">放弃更改</button>
+  <button class="btn sm primary" id="dirty-save">保存更改</button>
 </div>
 
-<div id="content">
-  <!-- ══════════ 首页 ══════════ -->
-  <div class="page active" id="pg-home">
-    <div class="topbar">
-      <button class="btn" id="btn-runnow" onclick="runNow()">⚡ 立即测试</button>
-      <span class="hint" id="run-now-hint">手动触发一轮巡检，不影响自动巡检节奏。</span>
+<div class="drawer" id="drawer">
+  <div class="mask" data-close="1"></div>
+  <div class="panel">
+    <div class="dh">
+      <h3 id="dr-title">编辑模型</h3>
+      <div class="sp" style="flex:1"></div>
+      <button class="btn sm ghost" data-close="1">关闭</button>
     </div>
-
-    <h2>机房概览 · 本轮可用情况</h2>
-    <div class="cards" id="home-cards"><div class="empty">加载中…</div></div>
-
-    <h2>今日巡检</h2>
-    <div class="cards" id="home-stats"><div class="empty">加载中…</div></div>
-
-    <h2>不可用模型</h2>
-    <div id="home-fail"><div class="empty">加载中…</div></div>
-  </div>
-
-  <!-- ══════════ 详情页 ══════════ -->
-  <div class="page" id="pg-detail">
-    <h2>全部模型详情</h2>
-    <div id="detail-kpi" class="sec"></div>
-    <div id="detail-rows"><div class="empty">加载中…</div></div>
-  </div>
-
-  <!-- ══════════ 配置页 ══════════ -->
-  <div class="page" id="pg-config">
-    <h2>巡检模型维护</h2>
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">勾选 = 纳入巡检（勾选/取消会**立即保存**，下一轮巡检生效）。<span class="custom-tag">★</span> 为手动添加的模型。已下线/已迁移/迁到K100 的模型已从清单移除，不再显示。</div>
-    </div>
-
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">API Key 管理</div>
-      <div class="hint" style="margin-bottom:8px">按子表配置默认 Key；手动模型还可以单独指定 Key（见下方添加/编辑）。留空清除该子表的 Key。</div>
-      <div id="keys-editor" class="form-row"><div class="empty">加载中…</div></div>
-      <div class="topbar" style="margin-bottom:0">
-        <button class="btn" onclick="keysSave()">保存 API Key</button>
-        <span class="hint" id="keys-hint"></span>
-      </div>
-    </div>
-
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">添加巡检模型</div>
-      <div class="form-row">
-        <div class="fg"><label>所属机房/子表</label>
-          <select id="add-sheet">
-            <option value="电信机房部署">电信机房部署</option>
-            <option value="电信新环境">电信新环境</option>
-            <option value="裸机部署">裸机部署</option>
-            <option value="移动机房部署">移动机房部署</option>
-          </select>
-        </div>
-        <div class="fg"><label>服务名称</label><input id="add-service" placeholder="如 DeepSeek-V4-Flash（留空同模型名称）" style="width:200px"></div>
-        <div class="fg"><label>模型名称</label><input id="add-name" placeholder="接口请求里的 model，如 deepseek-v4-flash" style="width:240px"></div>
-      </div>
-      <div class="form-row">
-        <div class="fg"><label>请求地址 URL</label><input id="add-url" placeholder="http://172.26.x.x:port/v1/chat/completions" style="width:320px"></div>
-        <div class="fg"><label>类型</label>
-          <select id="add-kind">
-            <option value="chat">chat</option>
-            <option value="embeddings">embeddings</option>
-            <option value="rerank">rerank</option>
-            <option value="custom">custom</option>
-          </select>
-        </div>
-        <div class="fg"><label>API Key（可选，留空用所属子表 Key）</label>
-          <input id="add-apikey" placeholder="sk-xxx" style="width:220px">
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="fg"><label>请求示例 JSON（chat 可留空，其它类型请按接口示例填写）</label>
-          <textarea id="add-ex" rows="6" style="width:560px;min-height:140px;font-family:Consolas,monospace;font-size:12px" placeholder='{"messages":[{"role":"user","content":"hello"}]}'></textarea>
-        </div>
-        <button class="btn" onclick="cfgAddModel()">＋ 添加</button>
-      </div>
-      <div class="hint">添加后会立即出现在下方列表中，并默认纳入巡检；下轮巡检开始探测该地址。</div>
-    </div>
-
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">巡检设置</div>
-      <div class="form-row">
-        <div class="fg"><label>巡检间隔（分钟）</label><input id="cfg-interval" type="number" min="1" max="1440" value="10" style="width:90px"></div>
-        <button class="btn" onclick="cfgSaveInterval()">保存间隔</button>
-        <span class="hint" id="interval-hint">默认 10 分钟。自动巡检由插件定时器驱动（DSH 运行期间生效）。</span>
-      </div>
-      <div class="form-row" style="margin-bottom:0">
-        <div class="fg"><label>模型超时时间（毫秒）</label><input id="cfg-timeout" type="number" min="1000" max="300000" step="1000" value="15000" style="width:120px"></div>
-        <button class="btn" onclick="cfgSaveTimeout()">保存超时</button>
-        <span class="hint" id="timeout-hint">单次请求最长等待时间，默认 15000 毫秒（15 秒），下一轮巡检生效。</span>
-      </div>
-    </div>
-
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">邮件告警</div>
-      <div class="form-row">
-        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="alert-enable" type="checkbox"> 启用邮件告警</label></div>
-        <span class="hint" style="margin-left:4px">关闭后不会发送任何告警/恢复邮件</span>
-      </div>
-
-      <div class="sec">SMTP 发件配置</div>
-      <div class="form-row">
-        <div class="fg"><label>SMTP 服务器</label><input id="alert-host" placeholder="smtp.qq.com" style="width:200px"></div>
-        <div class="fg"><label>端口</label><input id="alert-port" type="number" min="1" max="65535" value="465" style="width:100px"></div>
-        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="alert-secure" type="checkbox" checked> SSL/TLS 加密</label></div>
-      </div>
-      <div class="form-row">
-        <div class="fg"><label>发件人邮箱账号</label><input id="alert-user" placeholder="xxx@qq.com" style="width:220px"></div>
-        <div class="fg"><label>邮箱授权码</label><input id="alert-pass" type="password" placeholder="非登录密码" style="width:200px"></div>
-      </div>
-
-      <div class="sec">告警接收</div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>收件人邮箱（多个用英文逗号分隔）</label>
-          <textarea id="alert-receivers" rows="2" placeholder="a@example.com,b@example.com" style="width:100%"></textarea>
-        </div>
-      </div>
-
-      <div class="sec">告警阈值</div>
-      <div class="form-row">
-        <div class="fg"><label>连续失败 N 次触发告警</label><input id="alert-fail" type="number" min="1" max="100" value="3" style="width:90px"></div>
-        <div class="fg"><label>连续成功 N 次判定恢复</label><input id="alert-recover" type="number" min="1" max="100" value="3" style="width:90px"></div>
-      </div>
-      <div class="form-row" style="margin-bottom:0">
-        <button class="btn" onclick="alertSave()">保存邮件配置</button>
-        <button class="btn ghost" onclick="alertTest()">发送测试邮件</button>
-        <span class="hint" id="alert-hint">修改后请点「保存邮件配置」；「发送测试邮件」使用当前表单内容，不要求先保存。</span>
-      </div>
-    </div>
-
-    <div class="card-box">
-      <div class="sec" style="margin-top:0">京办 / 站内信通知</div>
-      <div class="form-row">
-        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="jb-enable" type="checkbox"> 启用通知推送</label></div>
-        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="jb-dryrun" type="checkbox"> 试运行（只记日志不发送）</label></div>
-        <div class="fg"><label>通道</label>
-          <select id="jb-channel" style="width:130px">
-            <option value="IN_SITE">站内信</option>
-            <option value="JINGBAN">京办卡片</option>
-            <option value="BOTH">两者都发</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>落地页路由 detailPath</label><input id="jb-detail" placeholder="/portal/notices" style="width:100%"></div>
-        <div class="fg"><label>平台地址</label><input id="jb-base" style="width:230px"></div>
-      </div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>通知 Key（X-API-Key）</label><input id="jb-key" type="password" autocomplete="new-password" style="width:100%" placeholder="留空则不修改；保存后仅显示末四位"></div>
-        <div class="fg" style="align-self:flex-end"><button class="btn ghost" onclick="jbSaveKey()">保存 Key</button></div>
-      </div>
-      <div class="hint" id="jb-key-hint" style="margin:-4px 0 8px"></div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>接收人 userId（逗号分隔）</label><input id="jb-users" style="width:100%" placeholder="477226742056574976"></div>
-      </div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>角色码 roleCodes（逗号分隔，可空）</label><input id="jb-roles" style="width:100%"></div>
-      </div>
-      <div class="form-row">
-        <div class="fg" style="flex:1"><label>部门 deptIds（逗号分隔，可空）</label><input id="jb-depts" style="width:100%"></div>
-      </div>
-      <div class="form-row" style="margin-bottom:0">
-        <button class="btn" onclick="jbSave()">保存通知配置</button>
-        <button class="btn ghost" onclick="jbTest()">发送测试通知</button>
-        <button class="btn ghost" onclick="jbStatus()">刷新状态</button>
-        <span class="hint" id="jb-hint"></span>
-      </div>
-      <div class="sec">最近通知</div>
-      <div id="jb-rows" class="hint">加载中…</div>
-    </div>
-
-    <h2>模型清单</h2>
-    <div id="cfg-rows"><div class="empty">加载中…</div></div>
-  </div>
-</div>
-
-<div id="modal">
-  <div class="box">
-    <h3>编辑模型</h3>
-    <div class="hint" id="edit-id-hint" style="margin-bottom:12px"></div>
-    <div class="form-row">
-      <div class="fg"><label>服务名称</label><input id="ed-service" style="width:200px"></div>
-      <div class="fg"><label>模型名称</label><input id="ed-name" style="width:240px"></div>
-    </div>
-    <div class="form-row">
-      <div class="fg"><label>请求地址 URL</label><input id="ed-url" style="width:400px"></div>
-      <div class="fg"><label>类型</label>
-        <select id="ed-kind">
-          <option value="chat">chat</option>
-          <option value="embeddings">embeddings</option>
-          <option value="rerank">rerank</option>
-          <option value="custom">custom</option>
+    <div class="db">
+      <div class="ff"><label>子表 / 机房</label><input type="text" id="dr-sheet"></div>
+      <div class="ff"><label>服务名称</label><input type="text" id="dr-service"></div>
+      <div class="ff"><label>模型名称 <span class="err" id="dr-req">*</span></label><input type="text" id="dr-name"></div>
+      <div class="ff"><label>端点 URL <span class="err">*</span></label><input type="text" id="dr-url" placeholder="http://10.8.3.21:8080/v1"></div>
+      <div class="ff"><label>类型</label>
+        <select id="dr-kind">
+          <option value="chat">chat</option><option value="vision">vision</option>
+          <option value="asr">asr</option><option value="tts">tts</option>
+          <option value="multipart">multipart</option><option value="custom">custom</option>
         </select>
       </div>
-      <div class="fg"><label>请求类型</label>
-        <select id="ed-reqtype" onchange="edToggleReqType()">
-          <option value="json">JSON（默认）</option>
-          <option value="multipart">表单上传（multipart）</option>
-          <option value="raw">原始文本（原样发送）</option>
-        </select>
+      <div class="ff"><label>请求示例</label><textarea id="dr-ex" rows="3" placeholder='{"model":"x","messages":[{"role":"user","content":"hi"}]}'></textarea></div>
+      <div class="ff"><label>独立 API Key</label><input type="password" id="dr-apikey" placeholder="留空则用子表默认 Key"></div>
+      <div class="ff"><label>请求类型</label>
+        <select id="dr-reqtype"><option value="json">JSON</option><option value="multipart">表单上传（multipart）</option></select>
       </div>
+      <div class="ff" id="dr-mp" style="display:none">
+        <label>上传字段 / 文件</label>
+        <input type="text" id="dr-filefield" placeholder="file">
+        <input type="text" id="dr-filepath" placeholder="或填写服务器上的文件路径">
+        <input type="file" id="dr-file">
+        <span class="hint" id="dr-filehint"></span>
+      </div>
+      <div class="ff"><label>参与巡检</label>
+        <label class="dim" style="display:flex;align-items:center;gap:7px;font-size:12px">
+          <input type="checkbox" id="dr-inc" style="width:auto"> 纳入本轮巡检
+        </label>
+      </div>
+      <div class="hint" id="dr-note"></div>
     </div>
-    <div id="ed-multipart" style="display:none">
-      <div class="form-row">
-        <div class="fg"><label>文件字段名</label><input id="ed-filefield" value="file" style="width:120px"></div>
-        <div class="fg"><label>上传音频/文件</label><input type="file" id="ed-file" onchange="edUpload(this)"></div>
-      </div>
-      <div class="form-row">
-        <div class="fg"><label>或巡检机上的文件路径</label><input id="ed-filepath" placeholder="D:\path\to\test.wav" style="width:340px"></div>
-        <span class="hint" id="ed-filehint"></span>
-      </div>
-      <div class="hint">上传会保存到工具目录的 media/ 下；若同时上传了文件，优先使用上传的文件。</div>
-    </div>
-    <div class="form-row">
-      <div class="fg" style="width:70%"><label>请求示例 JSON</label>
-        <textarea id="ed-ex" rows="6" style="width:100%;min-height:140px;font-family:Consolas,monospace;font-size:12px" placeholder='{"messages":[{"role":"user","content":"hello"}]}'></textarea>
-      </div>
-    </div>
-    <div class="form-row" style="align-items:center">
-      <div class="fg"><label>API Key（留空用所属子表 Key）</label>
-        <input id="ed-apikey" placeholder="sk-xxx" style="width:260px">
-      </div>
-      <div class="fg"><label>纳入巡检</label><input id="ed-inc" type="checkbox" checked></div>
-    </div>
-    <div class="actions">
-      <button class="btn ghost" onclick="editClose()">取消</button>
-      <button class="btn" onclick="editSave()">保存</button>
+    <div class="df">
+      <button class="btn" data-close="1">取消</button>
+      <button class="btn primary" id="dr-save">保存</button>
     </div>
   </div>
 </div>
@@ -357,670 +863,1491 @@ input[type=checkbox]{transform:scale(1.15);cursor:pointer;accent-color:var(--pri
 <div id="toast"></div>
 
 <script>
-/* ══════════ 工具函数 ══════════ */
-function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function fmt(v,u){return v==null?'<span class="dim">—</span>':`<span class="num">${v}</span>`+(u?` <span class="dim">${u}</span>`:'');}
-function dot(ok){return `<span class="dot ${ok===true?'ok':ok===false?'bad':'unk'}"></span>`;}
-function fmtAge(min){return min==null?'—':(min<1?'刚刚':min<60?min+' 分钟前':(Math.floor(min/60)+' 小时前'));}
-function showPage(id,btn){
-  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.getElementById('pg-'+id).classList.add('active');
-  document.querySelectorAll('#sidebar nav button').forEach(b=>b.classList.remove('active'));
-  if(btn)btn.classList.add('active');
-  if(id==='home')tickHome();
-  if(id==='detail')tickDetail();
-  if(id==='config')cfgLoad();
+'use strict';
+/* ══════════ 基础工具 ══════════ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const len = (s) => Array.from(String(s ?? '')).length;
+const fmtAge = (min) => (min == null ? '—' : min < 1 ? '刚刚' : min < 60 ? min + ' 分钟前' : Math.floor(min / 60) + ' 小时前');
+const fmtBytes = (n) => {
+  const v = Number(n) || 0;
+  if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
+  if (v >= 1024) return (v / 1024).toFixed(1) + ' KB';
+  return v + ' B';
+};
+const fmtNum = (v, u) => (v == null ? '<span class="dim">—</span>' : `<span class="mono">${v}</span>${u ? ' <span class="dim">' + u + '</span>' : ''}`);
+function toast(m, ms) {
+  const t = $('#toast');
+  t.textContent = m;
+  t.classList.add('on');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('on'), ms || 3600);
 }
-function toast(m,ms){
-  const t=document.getElementById('toast');
-  t.textContent=m;t.classList.add('show');
-  clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms||4000);
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+/* ══════════ 全局状态 ══════════ */
+const DEFAULT_JB_TPL = {
+  alertTitle: '大模型接口告警',
+  alertBody: '{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常',
+  recoverTitle: '大模型接口恢复',
+  recoverBody: '已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常',
+};
+const DEFAULT_MAIL_TPL = {
+  subjectAlert: '【大模型接口告警】{{name}} 检测异常',
+  subjectRecover: '【大模型接口恢复】{{name}} 恢复正常',
+  bodyAlert: '',
+  bodyRecover: '',
+};
+
+/* 示例模板：京办 markdown（含表格）、邮件 HTML（含表格行占位） */
+const SAMPLE_JB_ALERT = `## 告警通知
+
+- **告警时间**：{{time}}
+- **连续失败次数**：{{threshold}} 次
+- **本轮**：{{ok}}/{{total}} 正常
+
+---
+
+### 异常模型详情
+
+| 异常模型 | 错误详情 |
+| --- | --- |
+{{models_table}}
+
+---
+
+> 请相关值班人员尽快排查异常模型，确认上游服务状态及错误码含义，必要时进行流量切换或降级处理。`;
+
+const SAMPLE_JB_RECOVER = `- **恢复时间**：{{time}}
+- **恢复数量**：{{count}} 个
+
+### 恢复明细
+
+| 异常模型 | 说明 |
+| --- | --- |
+{{models_table}}
+
+- **当前状态**：{{ok}}/{{total}} 正常`;
+
+const SAMPLE_MAIL_ALERT = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">
+  <div style="background:#dc2626;color:#fff;padding:16px 20px;font-size:18px;font-weight:600">🔴 故障告警</div>
+  <div style="padding:16px 20px;font-size:14px;color:#111827">
+    <p style="margin:0 0 10px"><b>检测时间</b>：{{time}}</p>
+    <p style="margin:0 0 10px"><b>连续失败次数</b>：{{failStreak}} 次</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">
+      <thead><tr><th align="left" style="padding:8px 12px;border-bottom:2px solid #e5e7eb">异常模型</th><th align="left" style="padding:8px 12px;border-bottom:2px solid #e5e7eb">错误详情</th></tr></thead>
+      <tbody>{{models_rows}}</tbody>
+    </table>
+  </div>
+  <div style="padding:14px 20px;color:#6b7280;font-size:12px;background:#f9fafb">此邮件由大模型接口巡检自动发送，请勿直接回复。</div>
+</div>`;
+
+const SAMPLE_MAIL_RECOVER = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">
+  <div style="background:#059669;color:#fff;padding:16px 20px;font-size:18px;font-weight:600">🟢 故障恢复</div>
+  <div style="padding:16px 20px;font-size:14px;color:#111827">
+    <p style="margin:0 0 10px"><b>恢复时间</b>：{{time}}</p>
+    <p style="margin:0 0 10px"><b>故障持续时长</b>：{{duration}}</p>
+    <p style="margin:0"><b>当前响应延迟</b>：{{latencyMs}} ms</p>
+  </div>
+  <div style="padding:14px 20px;color:#6b7280;font-size:12px;background:#f9fafb">接口已恢复正常运行。</div>
+</div>`;
+const S = {
+  page: 'home',
+  cfg: null,          // /api/catalog
+  status: null,       // /api/status
+  stats: null,        // /api/stats
+  keys: null,         // /api/keys
+  jb: null,           // /api/jingban/status
+  draft: null,        // 可编辑草稿（settings 全量）
+  dirty: new Set(),
+  sheet: '__all__',
+  chip: 'all',
+  q: '',
+  detailSheet: '__all__',
+  editing: null,
+  uploaded: '',
+  log: { source: 'engine', level: 'ALL', q: '', lines: 200, paused: false, before: null, start: null, size: 0, rows: [], at: null },
+  logTimer: null,
+  seenSheets: new Set(),
+};
+
+/* ══════════ 页面切换 ══════════ */
+const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
+function go(page) {
+  if (!PAGE_TITLES[page]) return;
+  S.page = page;
+  $$('.page').forEach((p) => p.classList.toggle('on', p.id === 'pg-' + page));
+  $$('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.go === page));
+  document.title = '大模型巡检 · ' + PAGE_TITLES[page];
+  window.scrollTo({ top: 0 });
+  if (page === 'home') loadHome();
+  if (page === 'detail') loadDetail();
+  if (page === 'logs') loadLogs(true);
+  if (page === 'models') renderModels();
+  if (page === 'keys') loadKeys();
+  if (page === 'adv') fillAdv();
+  if (page === 'alert') refreshJingbanStatus();
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-go]');
+  if (a) { e.preventDefault(); go(a.dataset.go); }
+});
+
+/* ══════════ 顶栏 / 底栏 ══════════ */
+async function refreshHead() {
+  try {
+    const st = await api('/api/stats');
+    S.stats = st;
+    const sum = st.summary || {};
+    const age = st.roundAgeMin;
+    $('#tb-health').textContent = age == null ? '尚无数据' : '引擎正常 · ' + fmtAge(age);
+    $('#tb-dot').style.background = age == null ? '#94a3b8' : (sum.failed ? '#d97706' : '#12a150');
+    $('#tb-meta').textContent = `${st.totalEntries || sum.total || 0} 个模型 · 间隔 ${S.draft ? S.draft.probeInterval : '?'} 分钟`;
+    $('#nav-model-count').textContent = st.totalEntries || (sum.total || 0);
+    if (S.page === 'home') renderHome();
+    if (S.page === 'probe' && st.lastRound) {
+      $('#probe-now').textContent = '最近一轮 ' + fmtAge(age) + ' · 下次约 ' + nextRoundHint(age) + ' 后';
+    }
+  } catch (e) { /* 引擎可能正在重启 */ }
+}
+function nextRoundHint(ageMin) {
+  const iv = Number(S.draft?.probeInterval) || 10;
+  if (ageMin == null) return '—';
+  const left = Math.max(0, iv - ageMin);
+  return left + ' 分钟';
 }
 
-/* ══════════ 首页 ══════════ */
-async function tickHome(){
-  let st;
-  try{ st=await (await fetch('/api/stats',{cache:'no-store'})).json(); }
-  catch(e){ document.getElementById('home-cards').innerHTML=`<div class="empty">读取失败: ${esc(e)}</div>`; return; }
+/* ══════════ 总览 ══════════ */
+function renderHome() {
+  const st = S.stats;
+  if (!st) return;
+  const sum = st.summary || {};
+  const sheetStats = st.sheetStats || {};
+  const label = (s) => S.draft?.sheetLabels?.[s] || s;
 
-  // 机房概览卡片
-  const sheets=Object.entries(st.sheetStats||{});
-  if(!sheets.length){
-    document.getElementById('home-cards').innerHTML='<div class="empty">尚无巡检数据，等待首轮探针完成…</div>';
-  }else{
-    document.getElementById('home-cards').innerHTML=sheets.map(([sh,d])=>{
-      const p=d.availability!=null?Math.round(d.availability*100):0;
-      const cls=p>=90?'ok':p>=50?'warn':'bad';
-      return `<div class="card">
-        <div class="label">${esc(sh)}</div>
-        <div class="val ${cls}">${p}%</div>
-        <div class="sub">${d.ok}/${d.total} 正常 · 共 ${d.total} 条</div>
-      </div>`;
-    }).join('');
+  const kpis = [
+    { k: '今日巡检轮次', v: st.roundsToday || 0, d: `每轮 ${st.totalEntries || sum.total || 0} 条` },
+    { k: '本轮结果', v: `${sum.ok ?? 0} / ${sum.total ?? 0}`, cls: (sum.failed ? 'warn' : 'ok'), d: `失败 ${sum.failed ?? 0} · 耗时 ${sum.durationMs ?? 0}ms` },
+    { k: '最近一轮', v: st.lastRound ? new Date(st.lastRound.finishedAt || st.lastRound.startedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—', d: fmtAge(st.roundAgeMin) },
+    { k: '清单更新', v: st.catalogAge == null ? '?' : st.catalogAge, suffix: '天前', d: st.catalogUpdatedFrom === 'models' ? '模型配置已更新' : (st.catalogUpdatedFrom === 'import' ? 'Excel 清单已导入' : '清单较新') },
+  ];
+  $('#home-kpis').innerHTML = kpis.map((x) => `<div class="kpi ${x.cls || ''}">
+      <div class="k">${esc(x.k)}</div>
+      <div class="v">${esc(x.v)}${x.suffix ? `<small>${esc(x.suffix)}</small>` : ''}</div>
+      <div class="d">${esc(x.d)}</div></div>`).join('');
+
+  const sheets = Object.entries(sheetStats);
+  $('#home-sheet-sub').textContent = sheets.length ? `${sheets.length} 个机房 · 本轮口径` : '';
+  if (!sheets.length) {
+    $('#home-sheets').innerHTML = '<div class="empty">尚无巡检数据，等待首轮探针完成…</div>';
+  } else {
+    $('#home-sheets').innerHTML = `<div class="kpis">` + sheets.map(([sh, d]) => {
+      const p = d.availability != null ? Math.round(d.availability * 100) : 0;
+      const cls = p >= 90 ? 'ok' : p >= 50 ? 'warn' : 'bad';
+      return `<div class="kpi ${cls}"><div class="k">${esc(label(sh))}</div>
+        <div class="v">${p}%</div><div class="d">${d.ok}/${d.total} 正常 · 共 ${d.total} 条</div></div>`;
+    }).join('') + `</div>`;
   }
 
-  // 今日统计
-  const sum=st.summary||{};
-  const allOk=(sum.total!=null && sum.ok===sum.total);
-  const catAge=st.catalogAge;
-  document.getElementById('home-stats').innerHTML=
-    `<div class="card">
-       <div class="label">今日巡检轮次</div>
-       <div class="val num">${st.roundsToday||0}</div>
-       <div class="sub">每轮 ${st.totalEntries||sum.total||0} 条</div>
-     </div>
-     <div class="card">
-       <div class="label">本轮结果</div>
-       <div class="val ${allOk?'ok':'warn'}">${sum.ok||0} / ${sum.total||0}</div>
-       <div class="sub">耗时 ${sum.durationMs||0} ms</div>
-     </div>
-     <div class="card">
-       <div class="label">最近一轮</div>
-       <div class="val num" style="font-size:16px">${sum.finishedAt?new Date(sum.finishedAt).toLocaleTimeString('zh-CN',{hour12:false}):'—'}</div>
-       <div class="sub">${st.roundAgeMin!=null?fmtAge(st.roundAgeMin):'尚无数据'}</div>
-     </div>
-     <div class="card">
-       <div class="label">清单更新</div>
-       <div class="val num">${catAge!=null?catAge:'?'}<span style="font-size:13px;color:var(--dim);font-weight:400"> 天前</span></div>
-       <div class="sub">${catAge!=null&&catAge>7?'<span class="stale">超过 7 天，建议复核清单</span>':(st.catalogUpdatedFrom==='models'?'模型配置已更新':(st.catalogUpdatedFrom==='import'?'Excel 清单已导入':'清单较新'))}</div>
-       <div class="sub" style="font-size:11px;color:var(--dim)">${st.catalogUpdatedAt?new Date(st.catalogUpdatedAt).toLocaleDateString('zh-CN'):''}</div>
-     </div>`;
-
-  // 不可用模型
-  const bad=st.unavailable||[];
-  if(!bad.length){
-    document.getElementById('home-fail').innerHTML='<div class="empty">✓ 本轮无不可用模型</div>';
-  }else{
-    document.getElementById('home-fail').innerHTML=
-      `<div class="sec">共 ${bad.length} 条不可用</div>
-       <table><thead><tr>
-         <th>状态</th><th>机房</th><th>服务名称</th><th>类型</th><th>延迟</th><th>错误</th>
-       </tr></thead><tbody>${bad.map(e=>`<tr>
-         <td>${dot(false)}</td><td>${esc(e.sheet)}</td><td>${esc(e.service||e.name)}</td>
-         <td><span class="badge">${esc(e.kind)}</span></td>
-         <td>${fmt(e.latencyMs,'ms')}</td>
-         <td class="err" title="${esc(e.error||'')}">${esc(e.error||'')}</td>
-       </tr>`).join('')}</tbody></table>`;
+  const bad = st.unavailable || [];
+  $('#home-bad-sub').textContent = bad.length ? `共 ${bad.length} 条不可用` : '';
+  if (!bad.length) {
+    $('#home-bad').innerHTML = '<div class="empty">✓ 本轮无不可用模型</div>';
+  } else {
+    $('#home-bad').innerHTML = `<table><thead><tr>
+        <th>状态</th><th>机房</th><th>服务名称</th><th>类型</th><th class="num">延迟</th><th>错误</th>
+      </tr></thead><tbody>${bad.map((e) => `<tr>
+        <td><span class="tag bad">异常</span></td>
+        <td>${esc(label(e.sheet))}</td>
+        <td>${esc(e.service || e.name)}</td>
+        <td><span class="tag">${esc(e.kind || '')}</span></td>
+        <td class="num">${e.latencyMs == null ? '—' : e.latencyMs + 'ms'}</td>
+        <td class="err" title="${esc(e.error || '')}">${esc(String(e.error || '').slice(0, 90))}</td></tr>`).join('')}
+      </tbody></table>`;
   }
 }
+async function loadHome() {
+  try { await refreshHead(); } catch (e) { $('#home-kpis').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`; }
+}
 
-/* ══════════ 详情页 ══════════ */
-async function tickDetail(){
+/* ══════════ 模型详情 ══════════ */
+async function loadDetail() {
   let s;
-  try{ s=await (await fetch('/api/status',{cache:'no-store'})).json(); }
-  catch(e){ document.getElementById('detail-kpi').textContent='读取失败: '+e; return; }
-  if(!s||!s.entries||!s.entries.length){
-    document.getElementById('detail-kpi').textContent='尚无巡检数据';
-    document.getElementById('detail-rows').innerHTML='<div class="empty">等待首轮探针完成…</div>';
+  try { s = await api('/api/status'); } catch (e) { $('#detail-rows').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`; return; }
+  S.status = s;
+  const entries = s.entries || [];
+  if (!entries.length) { $('#detail-rows').innerHTML = '<div class="empty">等待首轮探针完成…</div>'; return; }
+  const sum = s.summary || {};
+  const ageMin = s.generatedAt ? Math.floor((Date.now() - Date.parse(s.generatedAt)) / 60000) : null;
+  $('#detail-sub').textContent = `本轮 ${sum.ok ?? 0}/${sum.total ?? 0} 正常 · 耗时 ${sum.durationMs ?? 0}ms · 更新于 ${fmtAge(ageMin)}`;
+
+  const label = (x) => S.draft?.sheetLabels?.[x] || x;
+  const sheets = [...new Set(entries.map((e) => e.sheet))];
+  $('#detail-tabs').innerHTML = [['__all__', '全部机房']].concat(sheets.map((x) => [x, label(x)]))
+    .map(([k, t]) => `<button class="chip ${S.detailSheet === k ? 'on' : ''}" data-dsheet="${esc(k)}">${esc(t)}</button>`).join('');
+
+  const rows = S.detailSheet === '__all__' ? entries : entries.filter((e) => e.sheet === S.detailSheet);
+  rows.sort((a, b) => (a.ok === b.ok ? 0 : a.ok ? 1 : -1) || String(a.name).localeCompare(String(b.name)));
+  $('#detail-rows').innerHTML = `<table><thead><tr>
+      <th>状态</th><th>服务名</th><th>模型名</th><th>类型</th>
+      <th class="num">延迟</th><th class="num">TTFT</th><th class="num">TPOT</th><th class="num">TPS</th>
+      <th class="num">可用率</th><th>最近错误</th>
+    </tr></thead><tbody>${rows.map((r) => {
+      const chat = r.kind === 'chat';
+      return `<tr>
+        <td>${r.ok ? '<span class="tag ok">正常</span>' : '<span class="tag bad">异常</span>'}</td>
+        <td>${esc(r.service || r.name)}</td>
+        <td class="dim">${esc(r.name || '')}</td>
+        <td><span class="tag">${esc(r.kind || '')}</span></td>
+        <td class="num">${fmtNum(r.latencyMs)}</td>
+        <td class="num">${chat ? fmtNum(r.ttftMs) : '—'}</td>
+        <td class="num">${chat ? fmtNum(r.tpotMs) : '—'}</td>
+        <td class="num">${chat ? fmtNum(r.tps) : '—'}</td>
+        <td class="num">${r.availability == null ? '—' : Math.round(r.availability * 100) + '%'}</td>
+        <td class="err">${r.ok ? '' : esc(String(r.error || '').slice(0, 70))}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dsheet]');
+  if (b) { S.detailSheet = b.dataset.dsheet; loadDetail(); }
+});
+
+/* ══════════ 运行日志 ══════════ */
+function logQuery() {
+  const p = new URLSearchParams({ source: S.log.source, lines: String(S.log.lines) });
+  if (S.log.level !== 'ALL') p.set('level', S.log.level);
+  if (S.log.q) p.set('q', S.log.q);
+  if (S.log.before != null) p.set('before', String(S.log.before));
+  return '/api/logs?' + p.toString();
+}
+async function loadLogs(reset) {
+  if (reset) { S.log.before = null; S.log.rows = []; }
+  let r;
+  try { r = await api(logQuery()); } catch (e) { $('#log-view').innerHTML = `<div class="empty" style="color:#94a3b8">读取失败：${esc(e.message)}</div>`; return; }
+  S.log.size = r.size || 0;
+  S.log.start = r.start;
+  const rows = r.lines || [];
+  if (reset || !S.log.before) S.log.rows = rows;
+  else S.log.rows = rows.concat(S.log.rows);
+  S.log.at = new Date();
+  renderLog();
+  renderLogKpis();
+}
+function renderLog() {
+  const box = $('#log-view');
+  if (!S.log.rows.length) {
+    box.innerHTML = '<div class="empty" style="color:#64748b">没有匹配的日志行</div>';
+    $('#log-foot').textContent = '—';
     return;
   }
-  const sum=s.summary||{};
-  const ageMin=s.generatedAt?Math.floor((Date.now()-Date.parse(s.generatedAt))/60000):null;
-  document.getElementById('detail-kpi').innerHTML=
-    `本轮 <b>${sum.ok||0}/${sum.total||0}</b> 正常 · 耗时 <b>${sum.durationMs||0}ms</b> · 状态更新 <b>${fmtAge(ageMin)}</b>`;
-
-  const groups={};
-  for(const e of s.entries)(groups[e.sheet]=groups[e.sheet]||[]).push(e);
-
-  let html='';
-  for(const sheet of Object.keys(groups)){
-    const rows=groups[sheet];
-    const okN=rows.filter(r=>r.ok).length;
-    html+=`<div class="sec">${esc(sheet)} — ${okN}/${rows.length} 正常</div>`;
-    html+=`<table><thead><tr>
-      <th>状态</th><th>服务名</th><th>模型名称</th><th>类型</th>
-      <th>延迟 ms</th><th>TTFT ms</th><th>TPOT ms/tok</th><th>TPS tok/s</th>
-      <th>可用率</th><th>最近错误</th>
-    </tr></thead><tbody>`;
-    rows.sort((a,b)=>(a.ok===b.ok?0:a.ok?1:-1)||String(a.name).localeCompare(String(b.name)));
-    for(const r of rows){
-      const isChat=r.kind==='chat';
-      html+=`<tr>
-        <td>${dot(r.ok)}</td>
-        <td>${esc(r.service||r.name)}</td>
-        <td class="dim">${esc(r.name||'')}</td>
-        <td><span class="badge${isChat?' chat':''}">${esc(r.kind)}</span></td>
-        <td>${fmt(r.latencyMs)}</td>
-        <td>${isChat?fmt(r.ttftMs):'<span class="dim">—</span>'}</td>
-        <td>${isChat?fmt(r.tpotMs):'<span class="dim">—</span>'}</td>
-        <td>${isChat?fmt(r.tps):'<span class="dim">—</span>'}</td>
-        <td>${fmt(r.availability!=null?Math.round(r.availability*100):null,'%')}</td>
-        <td class="err" title="${esc(r.ok?'':r.error||'')}">${r.ok?'':esc(r.error||'')}</td>
-      </tr>`;
+  const q = S.log.q.toLowerCase();
+  const hl = (t) => {
+    if (!q) return esc(t);
+    const i = t.toLowerCase().indexOf(q);
+    if (i < 0) return esc(t);
+    return esc(t.slice(0, i)) + '<span class="mark">' + esc(t.slice(i, i + q.length)) + '</span>' + esc(t.slice(i + q.length));
+  };
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+  box.innerHTML = S.log.rows.map((r) => `
+    <div class="lg ${r.lv === 'ERROR' ? 'err' : r.lv === 'WARN' ? 'wrn' : ''}">
+      <span class="ts">${esc(String(r.ts || '').slice(11, 19))}</span>
+      <span class="lv ${esc(r.lv)}">${esc(r.lv)}</span>
+      <span class="src">${esc(r.src ? '[' + r.src + ']' : '')}</span>
+      <span>${hl(r.msg)}</span>
+    </div>`).join('');
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  $('#log-foot').innerHTML = `已显示 <b>${S.log.rows.length}</b> 行 · 刷新 ${S.log.at.toLocaleTimeString('zh-CN', { hour12: false })} · 文件 ${fmtBytes(S.log.size)} MB` +
+    (S.log.start > 0 ? ` · 前面还有更早内容` : ' · 已到文件开头');
+}
+function renderLogKpis() {
+  const rows = S.log.rows;
+  const errs = rows.filter((r) => r.lv === 'ERROR').length;
+  const warns = rows.filter((r) => r.lv === 'WARN').length;
+  const kpis = [
+    { k: '当前窗口 ERROR', v: errs, cls: errs ? 'bad' : '', d: S.log.source },
+    { k: '当前窗口 WARN', v: warns, cls: warns ? 'warn' : '', d: '来自已加载的行' },
+    { k: '日志体积', v: fmtBytes(S.log.size).split(' ')[0], suffix: fmtBytes(S.log.size).split(' ')[1], d: S.log.source === 'engine' ? 'probe.log' : S.log.source },
+    { k: '刷新方式', v: S.log.paused ? '已暂停' : '3 秒轮询', d: S.log.paused ? '点暂停按钮恢复' : '仅读文件尾部，不重跑巡检' },
+  ];
+  $('#log-kpis').innerHTML = kpis.map((x) => `<div class="kpi ${x.cls || ''}"><div class="k">${esc(x.k)}</div>
+      <div class="v">${esc(x.v)}${x.suffix ? `<small>${esc(x.suffix)}</small>` : ''}</div><div class="d">${esc(x.d)}</div></div>`).join('');
+  const errRows = rows.filter((r) => r.lv === 'ERROR').slice(-6).reverse();
+  $('#log-errors').innerHTML = errRows.length
+    ? errRows.map((r) => `<div class="errrow"><span class="dim">${esc(String(r.ts || '').slice(11, 19))}</span>
+        <span class="tag bad">ERROR</span><span class="m" title="${esc(r.msg)}">${esc(r.msg)}</span>
+        <button class="btn lk" data-log-locate="${esc(String(r.ts || '').slice(11, 19))}">定位 ›</button></div>`).join('')
+    : '<div class="empty">当前窗口没有 ERROR</div>';
+  const navBadge = $('#nav-log-badge');
+  navBadge.textContent = String(errs);
+  navBadge.style.display = errs ? '' : 'none';
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-log-locate]');
+  if (t) {
+    const ts = t.dataset.logLocate;
+    const hit = S.log.rows.findIndex((r) => String(r.ts || '').includes(ts));
+    if (hit >= 0) {
+      const el = $$('#log-view .lg')[hit];
+      if (el) { el.scrollIntoView({ block: 'center' }); el.style.outline = '2px solid #f87171'; setTimeout(() => (el.style.outline = ''), 1600); }
     }
-    html+='</tbody></table>';
   }
-  document.getElementById('detail-rows').innerHTML=html;
-}
+});
+$('#log-source').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-src]');
+  if (!b) return;
+  $$('#log-source button').forEach((x) => x.classList.toggle('on', x === b));
+  S.log.source = b.dataset.src;
+  loadLogs(true);
+});
+$('#log-level').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-lv]');
+  if (!b) return;
+  $$('#log-level button').forEach((x) => x.classList.toggle('on', x === b));
+  S.log.level = b.dataset.lv;
+  loadLogs(true);
+});
+$('#log-lines').addEventListener('change', (e) => { S.log.lines = Number(e.target.value); loadLogs(true); });
+let logQTimer = null;
+$('#log-q').addEventListener('input', (e) => {
+  clearTimeout(logQTimer);
+  logQTimer = setTimeout(() => { S.log.q = e.target.value.trim(); loadLogs(true); }, 320);
+});
+$('#log-pause').addEventListener('click', (e) => {
+  S.log.paused = !S.log.paused;
+  e.target.textContent = S.log.paused ? '▶ 继续' : '⏸ 暂停';
+  $('#log-state').textContent = S.log.paused ? '已暂停' : '跟随中';
+  renderLogKpis();
+});
+$('#log-bottom').addEventListener('click', () => { const b = $('#log-view'); b.scrollTop = b.scrollHeight; });
+$('#log-more').addEventListener('click', async () => {
+  if (S.log.start == null || S.log.start <= 0) { toast('已经到文件开头了'); return; }
+  S.log.before = S.log.start;
+  await loadLogs(false);
+  S.log.before = null;
+  toast('已加载更早的一段');
+});
+$('#log-copy').addEventListener('click', async () => {
+  const text = S.log.rows.map((r) => `${r.ts} ${r.lv} ${r.msg}`).join('\n');
+  try { await navigator.clipboard.writeText(text); toast('已复制 ' + S.log.rows.length + ' 行'); }
+  catch { toast('复制失败，浏览器拒绝了剪贴板访问'); }
+});
+$('#log-dl').addEventListener('click', () => {
+  const text = S.log.rows.map((r) => `${r.ts} ${r.lv} ${r.msg}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = `llm-probe-${S.log.source}-${Date.now()}.log`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
 
-/* ══════════ 配置页 ══════════ */
-let CFG=null;
-
-async function cfgLoad(){
-  try{ CFG=await (await fetch('/api/catalog',{cache:'no-store'})).json(); }
-  catch(e){ document.getElementById('cfg-rows').innerHTML=`<div class="empty">读取失败: ${esc(e)}</div>`; return; }
-  cfgRender();
-  const iv=(CFG.settings&&CFG.settings.probeInterval)||10;
-  document.getElementById('cfg-interval').value=iv;
-  const to=(CFG.settings&&CFG.settings.timeoutMs)||15000;
-  document.getElementById('cfg-timeout').value=to;
-  alertLoad();
-  jbLoad();
-  keysReload();
-}
-
-function cfgRender(){
-  const rows=CFG.entries||[];
-  if(!rows.length){ document.getElementById('cfg-rows').innerHTML='<div class="empty">清单为空</div>'; return; }
-
-  const groups={};
-  for(const e of rows)(groups[e.sheet]=groups[e.sheet]||[]).push(e);
-
-  let html='';
-  for(const sheet of Object.keys(groups)){
-    const g=groups[sheet];
-    const incN=g.filter(e=>e.effectiveInclude).length;
-    html+=`<div class="sec">${esc(sheet)} — ${incN}/${g.length} 条纳入</div>`;
-    html+=`<table><thead><tr>
-      <th>巡检</th><th>服务名</th><th>模型名称</th><th>类型</th><th>操作</th>
-    </tr></thead><tbody>`;
-    for(const e of g){
-      const mark = e._edited
-        ? ' <span class="custom-tag" title="已编辑（覆盖清单字段）">✎</span>'
-        : (e.overridden ? ' <span class="custom-tag" title="已手动纳入/排除">●</span>' : '');
-      const op = `<button class="btn sm" data-act="edit" data-id="${esc(e.id)}">编辑</button> <button class="btn danger sm" data-act="del" data-id="${esc(e.id)}">删除</button>`;
-      html+=`<tr>
-        <td><input type="checkbox" class="inc" data-id="${esc(e.id)}" ${e.effectiveInclude?'checked':''} onchange="cfgToggle()"></td>
-        <td>${esc(e.service||e.name)}${mark}</td>
-        <td class="dim">${esc(e.name||'')}</td>
-        <td><span class="badge">${esc(e.kind)}</span></td>
-        <td>${op}</td>
-      </tr>`;
-    }
-    html+='</tbody></table>';
-  }
-  const box=document.getElementById('cfg-rows');
-  box.innerHTML=html;
-  // 事件委托（只绑定一次）：编辑 / 删除
-  if(!box._bound){
-    box._bound=true;
-    box.addEventListener('click',(ev)=>{
-      const btn=ev.target.closest('button[data-act]');
-      if(!btn)return;
-      const id=btn.dataset.id;
-      if(btn.dataset.act==='edit') editOpen(id);
-      else if(btn.dataset.act==='del') cfgDelete(id);
-    });
-  }
-}
-
-function cfgCollectOverrides(){
-  const ov={};
-  for(const e of (CFG.entries||[])){
-    const cb=document.querySelector(`input.inc[data-id="${CSS.escape(e.id)}"]`);
-    if(!cb)continue;
-    const inc=cb.checked;
-    if(e.defaultInclude!==inc) ov[e.id]=inc?'include':'exclude';
-  }
-  return ov;
-}
-
-// 勾选/取消后自动保存（防抖 250ms），无需再点“保存”
-let CFG_SAVE_TIMER=null;
-function cfgToggle(){
-  if(CFG_SAVE_TIMER) clearTimeout(CFG_SAVE_TIMER);
-  CFG_SAVE_TIMER=setTimeout(async ()=>{
-    CFG_SAVE_TIMER=null;
-    const ov=cfgCollectOverrides();
-    try{
-      const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({overrides:ov})});
-      const j=await r.json();
-      if(j.ok){ CFG.overrides=ov; toast('勾选已保存，下一轮巡检生效'); }
-      else toast('保存失败: '+(j.error||'未知错误'));
-    }catch(e){ toast('请求失败: '+e); }
-  },250);
-}
-
-async function cfgAddModel(){
-  const sheet=document.getElementById('add-sheet').value;
-  const service=document.getElementById('add-service').value.trim();
-  const name=document.getElementById('add-name').value.trim();
-  const url=document.getElementById('add-url').value.trim();
-  const kind=document.getElementById('add-kind').value;
-  const ex=document.getElementById('add-ex').value.trim();
-  const apiKey=document.getElementById('add-apikey').value.trim();
-  if(!name||!url){ toast('模型名称和 URL 为必填'); return; }
-  if(!/^https?:\/\//i.test(url)){ toast('URL 需以 http:// 或 https:// 开头'); return; }
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({addModel:{sheet,service,name,url,kind,requestExample:ex,apiKey}})});
-    const j=await r.json();
-    if(j.ok){
-      toast('已添加: '+name);
-      document.getElementById('add-service').value='';
-      document.getElementById('add-name').value='';
-      document.getElementById('add-url').value='';
-      document.getElementById('add-ex').value='';
-      document.getElementById('add-apikey').value='';
-      await cfgLoad();
-    }else toast('添加失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
-}
-
-async function cfgDelete(id){
-  const e=(CFG.entries||[]).find(x=>x.id===id);
-  const isCustom=!!(e&&e._custom);
-  const msg = isCustom
-    ? '确认删除该手动添加的模型？删除后不可恢复。'
-    : '确认删除该清单模型？删除后将从列表移除且不再巡检。';
-  if(!confirm(msg))return;
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({deleteModel:id})});
-    const j=await r.json();
-    if(j.ok){
-      toast('已删除');
-      await cfgLoad();
-    }else toast('删除失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
-}
-
-async function cfgSaveInterval(){
-  const v=parseInt(document.getElementById('cfg-interval').value,10);
-  if(!v||v<1||v>1440){ toast('间隔需为 1–1440 分钟'); return; }
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({settings:{probeInterval:v}})});
-    const j=await r.json();
-    if(j.ok) toast(`巡检间隔已设为 ${v} 分钟` + (j.synced ? '，并已同步到计划任务' : ''));
-    else toast('保存失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
-}
-
-async function cfgSaveTimeout(){
-  const v=parseInt(document.getElementById('cfg-timeout').value,10);
-  if(!v||v<1000||v>300000){ toast('模型超时需为 1000–300000 毫秒'); return; }
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({settings:{timeoutMs:v}})});
-    const j=await r.json();
-    if(j.ok) toast(`模型超时已设为 ${v} 毫秒，下一轮巡检生效`);
-    else toast('保存失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
-}
-
-/* ══════════ 邮件告警（配置页） ══════════ */
-function alertLoad(){
-  const a=(CFG.settings&&CFG.settings.alert)||{};
-  const smtp=a.smtp||{}, auth=smtp.auth||{}, th=a.threshold||{};
-  document.getElementById('alert-enable').checked=!!a.enable;
-  document.getElementById('alert-host').value=smtp.host||'';
-  document.getElementById('alert-port').value=smtp.port||465;
-  document.getElementById('alert-secure').checked=smtp.secure!==false;
-  document.getElementById('alert-user').value=auth.user||'';
-  document.getElementById('alert-pass').value=auth.pass||'';
-  document.getElementById('alert-receivers').value=a.receivers||'';
-  document.getElementById('alert-fail').value=th.failTimes||3;
-  document.getElementById('alert-recover').value=th.recoverTimes||3;
-  document.getElementById('alert-hint').textContent='';
-}
-
-function alertCollect(){
+/* ══════════ 设置草稿 ══════════ */
+function draftFromSettings(s) {
+  s = s || {};
+  const a = s.alert || {}, smtp = a.smtp || {}, auth = smtp.auth || {}, th = a.threshold || {};
+  const j = s.jingban || {}, rc = j.recipients || {};
+  const jt = j.templates || {}, at = a.templates || {};
   return {
-    enable: document.getElementById('alert-enable').checked,
-    smtp: {
-      host: document.getElementById('alert-host').value.trim(),
-      port: parseInt(document.getElementById('alert-port').value,10)||465,
-      secure: document.getElementById('alert-secure').checked,
-      auth: {
-        user: document.getElementById('alert-user').value.trim(),
-        pass: document.getElementById('alert-pass').value,
+    probeInterval: s.probeInterval ?? 10,
+    timeoutMs: s.timeoutMs ?? 120000,
+    alert: {
+      enable: !!a.enable,
+      smtp: { host: smtp.host || '', port: smtp.port ?? 465, secure: smtp.secure !== false, fromName: smtp.fromName || '', auth: { user: auth.user || '', pass: auth.pass || '' } },
+      receivers: typeof a.receivers === 'string' ? a.receivers : String(a.receivers || ''),
+      contacts: Array.isArray(a.contacts) && a.contacts.length
+        ? a.contacts.filter((c) => c && c.value).map((c) => ({ value: String(c.value), note: String(c.note || ''), enabled: c.enabled !== false }))
+        : splitList(a.receivers).map((v) => ({ value: v, note: '', enabled: true })),
+      threshold: { failTimes: th.failTimes ?? 3, recoverTimes: th.recoverTimes ?? 3 },
+      templates: {
+        subjectAlert: at.subjectAlert || '', subjectRecover: at.subjectRecover || '',
+        bodyAlert: at.bodyAlert || '', bodyRecover: at.bodyRecover || '',
       },
     },
-    receivers: document.getElementById('alert-receivers').value.trim(),
-    threshold: {
-      failTimes: parseInt(document.getElementById('alert-fail').value,10)||3,
-      recoverTimes: parseInt(document.getElementById('alert-recover').value,10)||3,
+    jingban: {
+      enable: !!j.enable, dryRun: !!j.dryRun, channel: j.channel || 'BOTH',
+      baseUrl: j.baseUrl || 'http://ai.zwfwj.bj.cegn',
+      detailPath: j.detailPath || '/portal/notices',
+      apiKeyFile: 'jingban.key',
+      recipients: {
+        userIds: Array.isArray(rc.userIds) ? rc.userIds : [],
+        roleCodes: Array.isArray(rc.roleCodes) ? rc.roleCodes : [],
+        deptIds: Array.isArray(rc.deptIds) ? rc.deptIds : [],
+      },
+      contacts: jbContactsFrom(j.contacts, rc),
+      templates: {
+        alertTitle: jt.alertTitle || '', alertBody: jt.alertBody || '',
+        recoverTitle: jt.recoverTitle || '', recoverBody: jt.recoverBody || '',
+      },
     },
+    sheetLabels: { ...(s.sheetLabels || {}) },
+    sheetOrder: Array.isArray(s.sheetOrder) ? s.sheetOrder.slice() : [],
   };
 }
-
-async function alertSave(){
-  const alert=alertCollect();
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({settings:{alert}})});
-    const j=await r.json();
-    if(j.ok){ toast('邮件告警配置已保存'); await cfgLoad(); }
-    else toast('保存失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
+function splitList(raw) {
+  return String(raw || '').split(/[,;，；\s]+/).map((x) => x.trim()).filter(Boolean);
 }
-
-async function alertTest(){
-  const hint=document.getElementById('alert-hint');
-  const alert=alertCollect();
-  hint.textContent='正在发送测试邮件…';
-  try{
-    const r=await fetch('/api/alert/test',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({alert})});
-    const j=await r.json();
-    if(j.ok){ toast('测试邮件已发送，请查收'); hint.textContent='测试邮件已发送'; }
-    else { toast('发送失败: '+(j.error||'未知错误')); hint.textContent='发送失败: '+(j.error||''); }
-  }catch(e){ toast('请求失败: '+e); hint.textContent='请求失败'; }
-}
-
-/* ══════════ 京办 / 站内信通知（配置页） ══════════ */
-const jbSplit=(v)=>String(v||'').split(',').map(s=>s.trim()).filter(Boolean);
-
-function jbLoad(){
-  const j=(CFG.settings&&CFG.settings.jingban)||{};
-  const rc=j.recipients||{};
-  document.getElementById('jb-enable').checked=!!j.enable;
-  document.getElementById('jb-dryrun').checked=!!j.dryRun;
-  document.getElementById('jb-channel').value=j.channel||'IN_SITE';
-  document.getElementById('jb-detail').value=j.detailPath||'/portal/notices';
-  document.getElementById('jb-base').value=j.baseUrl||'http://ai.zwfwj.bj.cegn';
-  document.getElementById('jb-users').value=(rc.userIds||[]).join(',');
-  document.getElementById('jb-roles').value=(rc.roleCodes||[]).join(',');
-  document.getElementById('jb-depts').value=(rc.deptIds||[]).join(',');
-  document.getElementById('jb-hint').textContent='';
-  jbStatus();
-}
-
-function jbCollect(){
-  return {
-    enable: document.getElementById('jb-enable').checked,
-    dryRun: document.getElementById('jb-dryrun').checked,
-    channel: document.getElementById('jb-channel').value,
-    detailPath: document.getElementById('jb-detail').value.trim(),
-    baseUrl: document.getElementById('jb-base').value.trim(),
-    recipients: {
-      userIds: jbSplit(document.getElementById('jb-users').value),
-      roleCodes: jbSplit(document.getElementById('jb-roles').value),
-      deptIds: jbSplit(document.getElementById('jb-depts').value),
-    },
-    apiKeyFile: 'jingban.key',
-  };
-}
-
-async function jbSave(){
-  const jingban=jbCollect();
-  if(!jingban.detailPath){ toast('请填写 detailPath'); return; }
-  if(!(jingban.recipients.userIds.length||jingban.recipients.roleCodes.length||jingban.recipients.deptIds.length)){
-    toast('请至少配置一个接收人'); return;
+function jbContactsFrom(contacts, rc) {
+  const types = ['userIds', 'roleCodes', 'deptIds'];
+  if (Array.isArray(contacts) && contacts.length) {
+    return contacts.filter((c) => c && c.value && types.includes(c.type))
+      .map((c) => ({ type: c.type, value: String(c.value), note: String(c.note || ''), enabled: c.enabled !== false }));
   }
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({settings:{jingban}})});
-    const j=await r.json();
-    if(j.ok){ toast('通知配置已保存'); await cfgLoad(); }
-    else toast('保存失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
+  const out = [];
+  types.forEach((t) => (Array.isArray(rc[t]) ? rc[t] : []).forEach((v) => out.push({ type: t, value: String(v), note: '', enabled: true })));
+  return out;
+}
+const JB_TYPE_LABEL = { userIds: '用户 ID', roleCodes: '角色编码', deptIds: '部门 ID' };
+function syncContacts() {
+  const a = S.draft.alert, jb = S.draft.jingban;
+  a.receivers = (a.contacts || []).filter((c) => c.enabled && c.value).map((c) => c.value).join(',');
+  const pick = (t) => (jb.contacts || []).filter((c) => c.enabled && c.type === t && c.value).map((c) => c.value);
+  jb.recipients = { userIds: pick('userIds'), roleCodes: pick('roleCodes'), deptIds: pick('deptIds') };
+}
+function renderAlertContacts() {
+  const list = (S.draft && S.draft.alert.contacts) || [];
+  const rows = list.map((c, i) => `<tr>
+      <td><input type="checkbox" data-act="a-on" data-i="${i}" style="width:auto" ${c.enabled ? 'checked' : ''}></td>
+      <td class="mono">${esc(c.value)}</td>
+      <td><input type="text" data-act="a-note" data-i="${i}" value="${esc(c.note || '')}" placeholder="备注：谁 / 什么用途"></td>
+      <td><button class="btn sm ghost" data-act="a-del" data-i="${i}">删除</button></td>
+    </tr>`).join('');
+  $('#a-recv-rows').innerHTML = rows || '<tr><td colspan="4" class="dim" style="padding:10px">还没有收件人，在下面添加一个</td></tr>';
+  $('#a-recv-count').textContent = list.length ? `已启用 ${list.filter((c) => c.enabled).length} / 共 ${list.length}` : '';
+}
+function renderJbContacts() {
+  const list = (S.draft && S.draft.jingban.contacts) || [];
+  const rows = list.map((c, i) => `<tr>
+      <td><input type="checkbox" data-act="j-on" data-i="${i}" style="width:auto" ${c.enabled ? 'checked' : ''}></td>
+      <td><span class="tag">${esc(JB_TYPE_LABEL[c.type] || c.type)}</span></td>
+      <td class="mono">${esc(c.value)}</td>
+      <td><input type="text" data-act="j-note" data-i="${i}" value="${esc(c.note || '')}" placeholder="备注：谁 / 部门"></td>
+      <td><button class="btn sm ghost" data-act="j-del" data-i="${i}">删除</button></td>
+    </tr>`).join('');
+  $('#j-recv-rows').innerHTML = rows || '<tr><td colspan="5" class="dim" style="padding:10px">还没有接收人，在下面添加一个</td></tr>';
+  $('#j-recv-count').textContent = list.length ? `已启用 ${list.filter((c) => c.enabled).length} / 共 ${list.length}` : '';
+}
+function afterContactsChanged(key) {
+  syncContacts();
+  markDirty(key);
+  renderChanKpis();
+}
+function bindContacts() {
+  $('#a-recv-rows').addEventListener('change', (e) => {
+    const el = e.target.closest('input[data-act="a-on"]');
+    if (!el) return;
+    S.draft.alert.contacts[Number(el.dataset.i)].enabled = el.checked;
+    afterContactsChanged('alert.receivers');
+    renderAlertContacts();
+  });
+  $('#a-recv-rows').addEventListener('input', (e) => {
+    const el = e.target.closest('input[data-act="a-note"]');
+    if (!el) return;
+    S.draft.alert.contacts[Number(el.dataset.i)].note = el.value;
+    markDirty('alert.contacts');
+  });
+  $('#a-recv-rows').addEventListener('click', (e) => {
+    const el = e.target.closest('button[data-act="a-del"]');
+    if (!el) return;
+    S.draft.alert.contacts.splice(Number(el.dataset.i), 1);
+    afterContactsChanged('alert.receivers');
+    renderAlertContacts();
+  });
+  const addMail = () => {
+    const v = $('#a-recv-new').value.trim();
+    if (!v) { toast('先填一个邮箱'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast('邮箱格式看起来不对：' + v); return; }
+    if (S.draft.alert.contacts.some((c) => c.value === v)) { toast('这个邮箱已经在列表里了'); return; }
+    S.draft.alert.contacts.push({ value: v, note: $('#a-recv-note').value.trim(), enabled: true });
+    $('#a-recv-new').value = '';
+    $('#a-recv-note').value = '';
+    afterContactsChanged('alert.receivers');
+    renderAlertContacts();
+    toast('已添加到列表末尾，默认勾选推送');
+  };
+  $('#a-recv-add').addEventListener('click', addMail);
+  ['#a-recv-new', '#a-recv-note'].forEach((sel) => $(sel).addEventListener('keydown', (e) => { if (e.key === 'Enter') addMail(); }));
+
+  $('#j-recv-rows').addEventListener('change', (e) => {
+    const el = e.target.closest('input[data-act="j-on"]');
+    if (!el) return;
+    S.draft.jingban.contacts[Number(el.dataset.i)].enabled = el.checked;
+    afterContactsChanged('jingban.recipients');
+    renderJbContacts();
+  });
+  $('#j-recv-rows').addEventListener('input', (e) => {
+    const el = e.target.closest('input[data-act="j-note"]');
+    if (!el) return;
+    S.draft.jingban.contacts[Number(el.dataset.i)].note = el.value;
+    markDirty('jingban.contacts');
+  });
+  $('#j-recv-rows').addEventListener('click', (e) => {
+    const el = e.target.closest('button[data-act="j-del"]');
+    if (!el) return;
+    S.draft.jingban.contacts.splice(Number(el.dataset.i), 1);
+    afterContactsChanged('jingban.recipients');
+    renderJbContacts();
+  });
+  const addJb = () => {
+    const v = $('#j-recv-new').value.trim();
+    if (!v) { toast('先填 ID 或编码'); return; }
+    const type = $('#j-recv-type').value;
+    if (S.draft.jingban.contacts.some((c) => c.type === type && c.value === v)) { toast('这条已经在列表里了'); return; }
+    S.draft.jingban.contacts.push({ type, value: v, note: $('#j-recv-note').value.trim(), enabled: true });
+    $('#j-recv-new').value = '';
+    $('#j-recv-note').value = '';
+    afterContactsChanged('jingban.recipients');
+    renderJbContacts();
+    toast('已添加到列表末尾，默认勾选推送');
+  };
+  $('#j-recv-add').addEventListener('click', addJb);
+  ['#j-recv-new', '#j-recv-note'].forEach((sel) => $(sel).addEventListener('keydown', (e) => { if (e.key === 'Enter') addJb(); }));
+}
+function markDirty(key) {
+  S.dirty.add(key);
+  $('#dirty-n').textContent = String(S.dirty.size);
+  $('#dirtybar').classList.add('on');
+}
+function clearDirty() {
+  S.dirty.clear();
+  $('#dirtybar').classList.remove('on');
+  $('#dirty-n').textContent = '0';
+}
+async function reloadCfg(opt = {}) {
+  const cfg = await api('/api/catalog', opt.noStore ? { cache: 'no-store' } : undefined);
+  S.cfg = cfg;
+  S.draft = draftFromSettings(cfg.settings);
+  (cfg.entries || []).forEach((e) => S.seenSheets.add(e.sheet));
+  fillAll();
+  refreshHead();
+}
+function fillAll() {
+  fillProbe(); fillAlert(); fillTpl(); renderModels(); fillKeyRows(); fillAdv(); fillSbfoot();
+}
+function fillSbfoot() {
+  $('#sbfoot').innerHTML = `${esc(S.advInfo?.dataDir ? '数据目录 ' + S.advInfo.dataDir : '数据目录 —')}<br>${esc('插件 v' + (S.advInfo?.version || '?') + ' · 端口 ' + (S.advInfo?.port || '?'))}`;
+  $('#adv-data').textContent = '数据目录 ' + (S.advInfo?.dataDir || '—');
+  $('#adv-port').textContent = '端口 ' + (S.advInfo?.port || '—');
+  $('#adv-ver').textContent = '插件 v' + (S.advInfo?.version || '?') + ' / 引擎 ' + (S.advInfo?.engineVersion || '?');
+  $('#p-port').textContent = '端口 ' + (S.advInfo?.port || '—');
+  $('#p-data').textContent = '数据目录 ' + (S.advInfo?.dataDir || '—');
 }
 
-async function jbSaveKey(){
-  const input=document.getElementById('jb-key');
-  const hint=document.getElementById('jb-key-hint');
-  const key=(input.value||'').trim();
-  if(!key){ hint.textContent='请先粘贴新的 Key'; toast('请输入 Key'); return; }
-  hint.textContent='正在保存…';
-  try{
-    const r=await fetch('/api/jingban/key',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({apiKey:key})});
-    const j=await r.json();
-    if(j.ok){
-      input.value='';
-      hint.textContent=`已保存：${j.keyMasked}（写入 jingban.key）`;
-      toast('Key 已保存');
-      jbStatus();
-    }else{
-      hint.textContent='保存失败: '+(j.error||'未知错误');
-    }
-  }catch(e){ hint.textContent='请求失败: '+e; }
+/* ── 巡检设置 ── */
+function fillProbe() {
+  const d = S.draft;
+  if (!d) return;
+  $('#p-int').value = d.probeInterval;
+  $('#p-timeout').value = d.timeoutMs;
+  const presetHit = [5, 10, 15, 30].includes(Number(d.probeInterval));
+  $$('#p-int-seg button').forEach((b) => {
+    const hit = b.dataset.v === 'custom' ? !presetHit : Number(b.dataset.v) === Number(d.probeInterval);
+    b.classList.toggle('on', hit);
+  });
+  $('#p-mode').textContent = '随 DSH 运行（auto）';
 }
+$('#p-int').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (Number.isInteger(v) && v >= 1 && v <= 1440) { S.draft.probeInterval = v; markDirty('probeInterval'); fillProbe(); }
+});
+$('#p-int-seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  if (b.dataset.v !== 'custom') {
+    S.draft.probeInterval = Number(b.dataset.v);
+    markDirty('probeInterval');
+    fillProbe();
+  } else {
+    $('#p-int').focus();
+  }
+});
+$('#p-timeout').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (Number.isInteger(v) && v >= 1000 && v <= 300000) { S.draft.timeoutMs = v; markDirty('timeoutMs'); }
+});
 
-async function jbTest(){
-  const hint=document.getElementById('jb-hint');
-  const jingban=jbCollect();
-  hint.textContent='正在发送测试通知…';
-  try{
-    const r=await fetch('/api/jingban/test',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({jingban})});
-    const j=await r.json();
-    if(j.ok){
-      hint.textContent=`已提交：通知 ${j.noticeId}，状态 ${j.status}${j.deduped?'（命中查重）':''}`;
-      toast('测试通知已提交');
-      jbStatus();
-    }else{
-      hint.textContent='发送失败: '+(j.error||'未知错误');
-      toast('发送失败: '+(j.error||''));
-    }
-  }catch(e){ hint.textContent='请求失败: '+e; toast('请求失败'); }
+/* ── 告警与通知 ── */
+function fillAlert() {
+  const d = S.draft;
+  if (!d) return;
+  const a = d.alert, smtp = a.smtp, jb = d.jingban;
+  $('#a-enable').checked = a.enable;
+  $('#a-host').value = smtp.host;
+  $('#a-port').value = smtp.port;
+  $('#a-secure').checked = smtp.secure;
+  $('#a-user').value = smtp.auth.user;
+  $('#a-pass').value = smtp.auth.pass;
+  $('#a-from').value = smtp.fromName;
+  $('#a-fail').value = a.threshold.failTimes;
+  $('#a-recover').value = a.threshold.recoverTimes;
+  $('#j-enable').checked = jb.enable;
+  $('#j-dryrun').checked = jb.dryRun;
+  $('#j-base').value = jb.baseUrl;
+  $('#j-detail').value = jb.detailPath;
+  $$('#j-channel button').forEach((b) => b.classList.toggle('on', b.dataset.v === jb.channel));
+  renderAlertContacts();
+  renderJbContacts();
+  renderChanKpis();
 }
-
-async function jbStatus(){
-  const box=document.getElementById('jb-rows');
-  try{
-    const j=await (await fetch('/api/jingban/status',{cache:'no-store'})).json();
-    const keyLine=j.keyPresent
-      ? `<span style="color:var(--ok,#059669)">Key 已配置 ${esc(j.keyMasked)}</span>`
-      : `<span class="err">Key 未配置（可在上方填写后点「保存 Key」）</span>`;
-    const keyInput=document.getElementById('jb-key');
-    if(keyInput) keyInput.placeholder=j.keyPresent?`当前 ${j.keyMasked}，留空不修改`:'粘贴 X-API-Key 后点「保存 Key」';
-    const keyHint=document.getElementById('jb-key-hint');
-    if(keyHint && !keyHint.textContent) keyHint.textContent=j.keyPresent?`当前已配置 ${j.keyMasked}`:'当前未配置 Key';
-    const head=`<div style="margin-bottom:6px">${keyLine} · 通道 ${esc(j.channel)} · ${j.dryRun?'试运行':'正式发送'}${j.error?' · <span class="err">'+esc(j.error)+'</span>':''}</div>`;
-    const rows=(j.notices||[]).map(n=>`<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)">
-      <span class="dim">${esc(n.createTime||'')}</span>
-      <span>${esc(n.title||'')}</span>
-      <span class="dim">${esc(n.channel||'')}</span>
-      <span style="margin-left:auto">${esc(n.status||'')}</span></div>`).join('');
-    box.innerHTML=head+(rows||'<div class="dim">暂无通知记录</div>');
-  }catch(e){ box.innerHTML=`<div class="err">状态读取失败: ${esc(e)}</div>`; }
+function renderChanKpis() {
+  const d = S.draft;
+  const a = d.alert, jb = d.jingban;
+  const mailOn = (a.contacts || []).filter((c) => c.enabled && c.value).length;
+  const jbOn = (jb.contacts || []).filter((c) => c.enabled && c.value).length;
+  const mailOk = a.enable && a.smtp.host && a.smtp.auth.user && mailOn > 0;
+  const jbOk = jb.enable && !jb.dryRun;
+  $('#chan-kpis').innerHTML = [
+    { k: '邮件告警', v: a.enable ? '已启用' : '已关闭', cls: a.enable ? (mailOk ? 'ok' : 'warn') : '', d: a.enable ? (mailOk ? `收件人 ${mailOn} 个` : '配置不完整，不会发信') : '不发送邮件' },
+    { k: '京办 / 统一门户', v: jb.enable ? (jb.dryRun ? '试运行' : '已启用') : '已关闭', cls: jb.enable ? (jbOk ? 'ok' : 'warn') : '', d: jb.enable ? `通道 ${jb.channel} · 接收人 ${jbOn} 个` : '只记日志' },
+    { k: '告警阈值', v: `${a.threshold.failTimes} / ${a.threshold.recoverTimes}`, d: '连续失败 / 连续成功' },
+    { k: '通知 Key', v: S.jb?.keyPresent ? '已配置' : '未配置', cls: S.jb?.keyPresent ? 'ok' : 'warn', d: S.jb?.keyMasked || '写入数据目录 jingban.key' },
+  ].map((x) => `<div class="kpi ${x.cls || ''}"><div class="k">${esc(x.k)}</div><div class="v" style="font-size:16px;margin-top:5px">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('');
 }
-
-/* ══════════ 立即测试（首页） ══════════ */
-let RUNNING_NOW=false;
-let PROBE_POLL=null;
-
-function probeBtnLock(lock, text){
-  const btn=document.getElementById('btn-runnow');
-  const hint=document.getElementById('run-now-hint');
-  RUNNING_NOW=lock;
-  if(btn){ btn.disabled=lock; btn.style.opacity=lock?0.6:''; }
-  if(text && hint) hint.textContent=text;
-}
-
-// 轮询 /api/probe/status，直到 running=false（巡检结束）
-function waitProbeDone(){
-  return new Promise((resolve)=>{
-    let waited=0;
-    if(PROBE_POLL){ clearInterval(PROBE_POLL); PROBE_POLL=null; }
-    PROBE_POLL=setInterval(async ()=>{
-      waited+=1500;
-      // 兜底：最长等 5 分钟，避免异常卡死按钮
-      if(waited>300000){ clearInterval(PROBE_POLL); PROBE_POLL=null; return resolve({timeout:true}); }
-      try{
-        const s=await (await fetch('/api/probe/status',{cache:'no-store'})).json();
-        if(!s.running){ clearInterval(PROBE_POLL); PROBE_POLL=null; return resolve({timeout:false}); }
-      }catch(e){ /* 网络抖动，继续等 */ }
-    },1500);
+function bindDraft(path, el, cast) {
+  const get = () => path.split('.').reduce((o, k) => (o ? o[k] : undefined), S.draft);
+  el.value = get() ?? '';
+  el.addEventListener('input', () => {
+    const v = cast ? cast(el.value) : el.value;
+    const parts = path.split('.');
+    let o = S.draft;
+    for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = v;
+    markDirty(path);
+    if (path.startsWith('alert') || path.startsWith('jingban')) renderChanKpis();
   });
 }
+function draftBindAll() {
+  bindDraft('probeInterval', $('#p-int'), (v) => Number(v) || 0);
+  bindDraft('timeoutMs', $('#p-timeout'), (v) => Number(v) || 0);
+  [['alert.smtp.host', '#a-host'], ['alert.smtp.port', '#a-port', Number], ['alert.smtp.auth.user', '#a-user'],
+   ['alert.smtp.auth.pass', '#a-pass'], ['alert.smtp.fromName', '#a-from'],
+   ['alert.threshold.failTimes', '#a-fail', Number], ['alert.threshold.recoverTimes', '#a-recover', Number],
+   ['jingban.baseUrl', '#j-base'], ['jingban.detailPath', '#j-detail']].forEach(([p, sel, cast]) => bindDraft(p, $(sel), cast));
+  $('#a-enable').addEventListener('change', (e) => { S.draft.alert.enable = e.target.checked; markDirty('alert.enable'); renderChanKpis(); });
+  $('#a-secure').addEventListener('change', (e) => { S.draft.alert.smtp.secure = e.target.checked; markDirty('alert.smtp.secure'); });
+  $('#j-enable').addEventListener('change', (e) => { S.draft.jingban.enable = e.target.checked; markDirty('jingban.enable'); renderChanKpis(); });
+  $('#j-dryrun').addEventListener('change', (e) => { S.draft.jingban.dryRun = e.target.checked; markDirty('jingban.dryRun'); renderChanKpis(); });
+  $('#j-channel').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    S.draft.jingban.channel = b.dataset.v;
+    markDirty('jingban.channel');
+    $$('#j-channel button').forEach((x) => x.classList.toggle('on', x === b));
+    renderChanKpis();
+  });
+  bindContacts();
+}
+async function sendTestMail() {
+  const hint = $('#a-hint');
+  hint.textContent = '正在发送…';
+  try {
+    const r = await post('/api/alert/test', { alert: S.draft.alert });
+    hint.textContent = r.ok ? '已发送，请查收' : ('失败：' + (r.error || ''));
+    toast(r.ok ? '测试邮件已发送' : '发送失败：' + (r.error || ''));
+  } catch (e) { hint.textContent = '请求失败：' + e.message; toast('请求失败：' + e.message); }
+}
+async function sendTestNotice() {
+  const hint = $('#j-hint');
+  hint.textContent = '正在发送…';
+  try {
+    const r = await post('/api/jingban/test', { jingban: S.draft.jingban });
+    hint.textContent = r.ok ? `已提交：${r.noticeId || ''} ${r.status || ''}` : ('失败：' + (r.error || ''));
+    toast(r.ok ? '测试通知已提交' : '发送失败：' + (r.error || ''));
+    refreshJingbanStatus();
+  } catch (e) { hint.textContent = '请求失败：' + e.message; }
+}
+async function saveJingbanKey() {
+  const input = $('#j-key');
+  const key = input.value.trim();
+  if (!key) { toast('请先粘贴 Key'); return; }
+  try {
+    const r = await post('/api/jingban/key', { apiKey: key });
+    input.value = '';
+    $('#j-key-hint').textContent = '已保存：' + r.keyMasked;
+    toast('Key 已保存');
+    refreshJingbanStatus();
+  } catch (e) { $('#j-key-hint').textContent = '保存失败：' + e.message; }
+}
+async function refreshJingbanStatus() {
+  try {
+    const j = await api('/api/jingban/status');
+    S.jb = j;
+    $('#j-key').placeholder = j.keyPresent ? `当前 ${j.keyMasked}，留空不修改` : '粘贴 X-API-Key 后点右侧保存';
+    $('#j-key-hint').textContent = j.keyPresent ? `当前已配置 ${j.keyMasked}` : '当前未配置 Key';
+    const head = '<div style="display:flex;gap:10px;padding:0 0 5px;border-bottom:1px solid var(--line-soft);color:var(--txt-3);font-size:11.5px">'
+      + '<span style="flex:0 0 132px">时间</span><span style="flex:1 1 auto">标题</span>'
+      + '<span style="flex:0 0 64px">渠道</span><span style="flex:0 0 54px">状态</span></div>';
+    const rows = head + (j.notices || []).map((n) => `<div style="display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line-soft)">
+        <span class="dim mono" style="flex:0 0 132px;white-space:nowrap">${esc(String(n.createTime || '').replace('T', ' ').slice(0, 19))}</span>
+        <span style="flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n.title || '')}</span>
+        <span style="flex:0 0 64px"><span class="tag">${esc(n.channel || '')}</span></span>
+        <span class="dim" style="flex:0 0 54px">${esc(n.status || '')}</span></div>`).join('');
+    if (!(j.notices || []).length) rows = '<span class="dim">暂无通知记录</span>';
+    $('#j-notices').innerHTML = rows;
+    if (j.error) $('#j-notices').insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:6px">${esc(j.error)}</div>`);
+    if (S.page === 'alert') renderChanKpis();
+  } catch (e) { /* ignore */ }
+}
 
-async function runNow(){
-  if(RUNNING_NOW){ toast('巡检进行中，请等待完成'); return; }
-  probeBtnLock(true,'正在检查巡检状态…');
-  try{
-    const r=await fetch('/api/probe',{method:'POST'});
-    const j=await r.json();
-    if(!j.ok){ toast('触发失败: '+(j.error||'未知错误')); probeBtnLock(false,'手动触发一轮巡检，不影响自动巡检节奏。'); return; }
+/* ── 文案模板 ── */
+function joinArr(v) { return Array.isArray(v) ? v.join(',') : String(v || ''); }
+function fillTpl() {
+  const jt = S.draft.jingban.templates, at = S.draft.alert.templates;
+  $('#t-jbt-alert').value = jt.alertTitle || '';
+  $('#t-jbb-alert').value = jt.alertBody || '';
+  $('#t-jbt-recover').value = jt.recoverTitle || '';
+  $('#t-jbb-recover').value = jt.recoverBody || '';
+  $('#t-subj-alert').value = at.subjectAlert || '';
+  $('#t-subj-recover').value = at.subjectRecover || '';
+  $('#t-body-alert').value = at.bodyAlert || '';
+  $('#t-body-recover').value = at.bodyRecover || '';
+  renderTplPreview();
+}
 
-    if(j.started){
-      toast('已启动一轮巡检（计入今日巡检次数）');
-      probeBtnLock(true,'巡检进行中，按钮已锁定，完成后自动解锁…');
-    }else{
-      toast('已有巡检正在运行，等待其完成，不重复启动');
-      probeBtnLock(true,'已有巡检进行中，等待完成，不重复启动…');
+/* ── 文案模板 ── */
+function joinArr(v) { return Array.isArray(v) ? v.join(',') : String(v || ''); }
+
+/* 极简 markdown：标题 / 列表 / 表格 / 引用 / 分隔线 / 粗体，仅供预览 */
+function mdToHtml(src) {
+  const lines = String(src ?? '').replace(/\r\n/g, '\n').split('\n');
+  let out = [], list = null, table = null, tableHead = [], para = [], quote = [];
+  const flushPara = () => { if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; } };
+  const flushList = () => { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } };
+  const flushQuote = () => { if (quote.length) { out.push(`<blockquote>${quote.join('<br>')}</blockquote>`); quote = []; } };
+  const flushTable = () => {
+    if (!table) return;
+    const head = tableHead.length ? `<thead><tr>${tableHead.map((c) => `<th>${c}</th>`).join('')}</tr></thead>` : '';
+    out.push(`<table>${head}<tbody>${table.join('')}</tbody></table>`);
+    table = null; tableHead = [];
+  };
+  const flushAll = () => { flushPara(); flushList(); flushTable(); flushQuote(); };
+  const bold = (t) => t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t) { flushAll(); continue; }
+    if (/^(-{3,}|\*{3,})$/.test(t)) { flushAll(); out.push('<hr>'); continue; }
+    const h = t.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushAll(); const lv = Math.min(h[1].length + 1, 5); out.push(`<h${lv}>${bold(h[2])}</h${lv}>`); continue; }
+    if (t.startsWith('|')) {
+      const cells = t.split('|').slice(1, -1).map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      flushPara(); flushList(); flushQuote();
+      if (!table) table = [];
+      if (!tableHead.length) { tableHead = cells.map(bold); continue; }
+      table.push(`<tr>${cells.map((c) => `<td>${bold(c)}</td>`).join('')}</tr>`);
+      continue;
     }
+    if (table) flushTable();
+    const q = t.match(/^>\s?(.*)$/);
+    if (q) { flushPara(); flushList(); quote.push(bold(q[1])); continue; }
+    const li = t.match(/^[-*+]\s+(.*)$/) || t.match(/^\d+\.\s+(.*)$/);
+    if (li) { flushPara(); flushQuote(); list = list || []; list.push(`<li>${bold(li[1])}</li>`); continue; }
+    flushList(); flushQuote();
+    para.push(bold(esc(t)));
+  }
+  flushAll();
+  return out.join('\n') || '<p>—</p>';
+}
 
-    const res=await waitProbeDone();
-    probeBtnLock(false,'手动触发一轮巡检，不影响自动巡检节奏。');
-    if(res.timeout) toast('等待超时，已解锁按钮，请稍后查看结果');
-    else toast('巡检已完成，结果已刷新');
-    tickHome(); tickFoot();
-  }catch(e){
-    toast('请求失败: '+e);
-    probeBtnLock(false,'手动触发一轮巡检，不影响自动巡检节奏。');
+function renderTpl(tpl, vars) {
+  return String(tpl ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, key) =>
+    Object.prototype.hasOwnProperty.call(vars, key) && vars[key] != null ? String(vars[key]) : whole);
+}
+
+function tplVars(kind) {
+  const list = [
+    { name: 'DeepSeek-V4.1-Flash', reason: 'HTTP 502' },
+    { name: 'Qwen3.6-27b', reason: '请求超时' },
+    { name: 'glm-4-air', reason: '空响应' },
+  ];
+  const table = list.map((x) => `| ${x.name} | ${x.reason} |`).join('\n');
+  return {
+    count: list.length,
+    names: list.map((x) => `${x.name}(${x.reason})`).join('、'),
+    name: list[0].name,
+    reason: list[0].reason,
+    ok: 114,
+    total: 117,
+    okRatio: '114/117',
+    runId: '2026-12-04T02-15-32-405Z',
+    time: fmtStamp(new Date()),
+    threshold: 3,
+    gateway: 'gateway-01',
+    models_table: table,
+    models_list: list.map((x) => `- ${x.name}：${x.reason}`).join('\n'),
+    kind,
+  };
+}
+function fmtStamp(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function mailVars(kind) {
+  const base = tplVars(kind);
+  const rows = [
+    ['DeepSeek-V4.1-Flash', 'HTTP 502 上游解码失败'],
+    ['Qwen3.6-27b', '请求超时（120s）'],
+    ['glm-4-air', '空响应'],
+  ].map(([n, r]) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(n)}</td><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(r)}</td></tr>`).join('');
+  return {
+    ...base,
+    url: 'http://172.26.154.80:8030/v1/chat/completions',
+    status: 502,
+    error: 'HTTP 502：upstream decode failed',
+    failStreak: 5,
+    latencyMs: 120,
+    duration: '6 分钟',
+    models_rows: rows,
+    models_list: 'DeepSeek-V4.1-Flash：HTTP 502；Qwen3.6-27b：请求超时；glm-4-air：空响应',
+  };
+}
+
+function renderTplPreview() {
+  if (!S.draft) return;
+  const jt = S.draft.jingban.templates, at = S.draft.alert.templates;
+  const set = (sel, v, max) => {
+    const el = $(sel);
+    if (!el) return;
+    el.textContent = `${len(v)} / ${max}`;
+    el.classList.toggle('over', len(v) > max);
+  };
+
+  [['alert', 'a'], ['recover', 'r']].forEach(([kind, sfx]) => {
+    const vars = tplVars(kind);
+    const tTitle = kind === 'alert' ? jt.alertTitle : jt.recoverTitle;
+    const tBody = kind === 'alert' ? jt.alertBody : jt.recoverBody;
+    const title = renderTpl(tTitle || (kind === 'alert' ? DEFAULT_JB_TPL.alertTitle : DEFAULT_JB_TPL.recoverTitle), vars);
+    const body = renderTpl(tBody || (kind === 'alert' ? DEFAULT_JB_TPL.alertBody : DEFAULT_JB_TPL.recoverBody), vars);
+    const tEl = $('#pv-jb-title-' + sfx), bEl = $('#pv-jb-body-' + sfx);
+    if (tEl) tEl.textContent = title;
+    if (bEl) bEl.innerHTML = mdToHtml(body);
+    if ($('#pv-jb-time-' + sfx)) $('#pv-jb-time-' + sfx).textContent = vars.time;
+    if ($('#pv-jb-run-' + sfx)) $('#pv-jb-run-' + sfx).textContent = '#' + String(vars.runId).slice(-8);
+  });
+
+  set('#c-jbt-a', jt.alertTitle || DEFAULT_JB_TPL.alertTitle, 12);
+  set('#c-jbb-a', jt.alertBody || DEFAULT_JB_TPL.alertBody, 2000);
+  set('#c-jbt-r', jt.recoverTitle || DEFAULT_JB_TPL.recoverTitle, 12);
+  set('#c-jbb-r', jt.recoverBody || DEFAULT_JB_TPL.recoverBody, 2000);
+  set('#c-sub-a', at.subjectAlert || DEFAULT_MAIL_TPL.subjectAlert, 200);
+  set('#c-sub-r', at.subjectRecover || DEFAULT_MAIL_TPL.subjectRecover, 200);
+  set('#c-body-a', at.bodyAlert || '', 20000);
+  set('#c-body-r', at.bodyRecover || '', 20000);
+
+  const warn = $('#pv-jb-warn');
+  if (warn) {
+    const bad = len(jt.alertTitle || DEFAULT_JB_TPL.alertTitle) > 12
+      || len(jt.recoverTitle || DEFAULT_JB_TPL.recoverTitle) > 12
+      || len(jt.alertBody || DEFAULT_JB_TPL.alertBody) > 2000
+      || len(jt.recoverBody || DEFAULT_JB_TPL.recoverBody) > 2000;
+    warn.style.display = bad ? '' : 'none';
+  }
+
+  const pa = $('#pv-mail-a'), pr = $('#pv-mail-r');
+  if (pa) {
+    const sa = renderTpl(at.subjectAlert || DEFAULT_MAIL_TPL.subjectAlert, mailVars('alert'));
+    pa.innerHTML = `<div class="mailhd">主题：${esc(sa)}</div>` + renderTpl(at.bodyAlert || SAMPLE_MAIL_ALERT, mailVars('alert'));
+  }
+  if (pr) {
+    const sr = renderTpl(at.subjectRecover || DEFAULT_MAIL_TPL.subjectRecover, mailVars('recover'));
+    pr.innerHTML = `<div class="mailhd">主题：${esc(sr)}</div>` + renderTpl(at.bodyRecover || SAMPLE_MAIL_RECOVER, mailVars('recover'));
   }
 }
 
-/* ══════════ API Key 管理（配置页） ══════════ */
-let KEYS=null;
-const KEY_SHEETS=['电信机房部署','电信新环境','裸机部署','移动机房部署'];
+// 输入绑定
+$$('[data-tpl]').forEach((el) => {
+  const key = el.getAttribute('data-tpl');
+  el.addEventListener('input', () => {
+    S.draft.jingban.templates[key] = el.value;
+    markDirty('jingban.templates.' + key);
+    renderTplPreview();
+  });
+});
+$$('[data-tplmail]').forEach((el) => {
+  const key = el.getAttribute('data-tplmail');
+  el.addEventListener('input', () => {
+    S.draft.alert.templates[key] = el.value;
+    markDirty('alert.templates.' + key);
+    renderTplPreview();
+  });
+});
 
-function keyVal(sheet){
-  if(!KEYS||!KEYS.keys)return '';
-  const v=KEYS.keys[sheet];
-  if(typeof v==='string')return v;
-  if(v&&v.headers){ const h=v.headers['authorization']||v.headers['X-Api-Key']||''; return h.replace(/^Bearer\s+/i,''); }
-  return '';
+$('#t-jb-sample').addEventListener('click', () => {
+  S.draft.jingban.templates = {
+    alertTitle: '模型不可用', alertBody: SAMPLE_JB_ALERT,
+    recoverTitle: '模型已恢复', recoverBody: SAMPLE_JB_RECOVER,
+  };
+  markDirty('jingban.templates'); fillTpl(); toast('已填入示例模板，记得保存');
+});
+$('#t-jb-default').addEventListener('click', () => {
+  S.draft.jingban.templates = { ...DEFAULT_JB_TPL };
+  markDirty('jingban.templates'); fillTpl(); toast('已填入默认文案，记得保存');
+});
+$('#t-jb-clear').addEventListener('click', () => {
+  S.draft.jingban.templates = { alertTitle: '', alertBody: '', recoverTitle: '', recoverBody: '' };
+  markDirty('jingban.templates'); fillTpl(); toast('已清空，运行时回退内置文案');
+});
+$('#t-mail-sample').addEventListener('click', () => {
+  S.draft.alert.templates = { ...S.draft.alert.templates, bodyAlert: SAMPLE_MAIL_ALERT, bodyRecover: SAMPLE_MAIL_RECOVER };
+  markDirty('alert.templates'); fillTpl(); toast('已载入内置版式，可继续修改');
+});
+$('#t-mail-clear').addEventListener('click', () => {
+  S.draft.alert.templates = { subjectAlert: '', subjectRecover: '', bodyAlert: '', bodyRecover: '' };
+  markDirty('alert.templates'); fillTpl(); toast('邮件模板已留空，运行时回退内置版式');
+});
+
+/* ══════════ 保存草稿 ══════════ */
+function enabledRecvCount() {
+  return (S.draft.alert.contacts || []).filter((c) => c.enabled && c.value).length;
 }
-function keySummary(sheet){
-  const v=KEYS&&KEYS.keys?KEYS.keys[sheet]:null;
-  if(!v)return '<span class="stale">未配置</span>';
-  if(typeof v==='string')return '已配置';
-  if(v.headers)return '自定义header';
-  return '';
+function enabledJbCount() {
+  return (S.draft.jingban.contacts || []).filter((c) => c.enabled && c.value).length;
 }
-async function keysReload(){
-  try{ KEYS=await (await fetch('/api/keys',{cache:'no-store'})).json(); }
-  catch(e){ document.getElementById('keys-editor').innerHTML=`<div class="empty">读取失败: ${esc(e)}</div>`; return; }
-  const customN=KEYS&&KEYS.customKeys?Object.keys(KEYS.customKeys).length:0;
-  const box=document.getElementById('keys-editor');
-  box.innerHTML=KEY_SHEETS.map(s=>`
-    <div class="fg"><label>${esc(s)} — ${keySummary(s)}</label>
-      <input class="key-in" data-sheet="${esc(s)}" placeholder="sk-xxx（留空清除）" value="${esc(keyVal(s))}" style="width:300px" type="password">
-    </div>`).join('')
-    + (customN?`<div class="fg" style="justify-content:flex-end"><label>&nbsp;</label><div class="hint" style="margin:0">另有 ${customN} 个手动模型设置了独立 API Key（在模型编辑里管理）</div></div>`:'');
-}
-async function keysSave(){
-  const keys={};
-  document.querySelectorAll('.key-in').forEach(inp=>{ keys[inp.dataset.sheet]=inp.value.trim(); });
-  try{
-    const r=await fetch('/api/keys',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keys})});
-    const j=await r.json();
-    if(j.ok){ toast('API Key 已保存'); keysReload(); }
-    else toast('保存失败: '+(j.error||'未知错误'));
-  }catch(e){ toast('请求失败: '+e); }
-}
-
-/* ══════════ 模型编辑（配置页） ══════════ */
-let EDITING=null;
-let ED_UPLOADED=''; // 当前编辑模型已上传的文件（media/...）
-
-function edToggleReqType(){
-  const v=document.getElementById('ed-reqtype').value;
-  document.getElementById('ed-multipart').style.display = (v==='multipart')?'block':'none';
-}
-
-async function edUpload(input){
-  const f=input.files && input.files[0];
-  if(!f) return;
-  const hint=document.getElementById('ed-filehint');
-  hint.textContent='上传中…';
-  const fd=new FormData();
-  fd.append('file', f);
-  try{
-    const r=await fetch('/api/upload',{method:'POST',body:fd});
-    const j=await r.json();
-    if(j.ok){ ED_UPLOADED=j.path; hint.textContent='已上传: '+j.path; toast('文件已上传'); }
-    else { hint.textContent='上传失败: '+(j.error||'未知错误'); toast('上传失败: '+(j.error||'未知错误')); }
-  }catch(e){ hint.textContent='上传失败: '+e; toast('上传失败: '+e); }
-}
-
-function editOpen(id){
-  const e=(CFG.entries||[]).find(x=>x.id===id);
-  if(!e){ toast('未找到该模型'); return; }
-  EDITING=e;
-  const kindLabel = e._custom ? '手动添加的模型' : (e._edited ? '清单模型（已编辑，覆盖写入 overrides.json）' : '清单模型（编辑将写入 overrides.json，不改 catalog.json）');
-  document.getElementById('edit-id-hint').textContent=`${kindLabel} · ${id}` + (e.apiKey?' · 已设置独立 API Key':'');
-  document.getElementById('ed-service').value=e.service||e.name||'';
-  document.getElementById('ed-name').value=e.name||'';
-  document.getElementById('ed-url').value=e.url||'';
-  document.getElementById('ed-kind').value=e.kind||'custom';
-  document.getElementById('ed-ex').value=e.requestExample||'';
-  document.getElementById('ed-apikey').value=e.apiKey||'';
-  document.getElementById('ed-inc').checked=e.effectiveInclude!==false;
-
-  const rt=e.requestType||'json';
-  document.getElementById('ed-reqtype').value=rt;
-  const mp=e.multipart||{};
-  document.getElementById('ed-filefield').value=mp.fileField||'file';
-  document.getElementById('ed-filepath').value=mp.filePath||'';
-  ED_UPLOADED=mp.uploadedFile||'';
-  document.getElementById('ed-filehint').textContent = ED_UPLOADED ? ('已上传: '+ED_UPLOADED) : (mp.filePath ? ('使用路径: '+mp.filePath) : '');
-  document.getElementById('ed-file').value='';
-  edToggleReqType();
-
-  document.getElementById('modal').classList.add('show');
-}
-function editClose(){ document.getElementById('modal').classList.remove('show'); EDITING=null; ED_UPLOADED=''; }
-async function editSave(){
-  if(!EDITING)return;
-  const service=document.getElementById('ed-service').value.trim();
-  const name=document.getElementById('ed-name').value.trim();
-  const url=document.getElementById('ed-url').value.trim();
-  if(!name||!url){ toast('模型名称和 URL 为必填'); return; }
-  if(!/^https?:\/\//i.test(url)){ toast('URL 需以 http:// 或 https:// 开头'); return; }
-  const kind=document.getElementById('ed-kind').value;
-  const requestExample=document.getElementById('ed-ex').value.trim();
-  const apiKey=document.getElementById('ed-apikey').value.trim();
-  const inc=document.getElementById('ed-inc').checked;
-
-  const requestType=document.getElementById('ed-reqtype').value;
-  let multipart=null;
-  if(requestType==='multipart'){
-    const fileField=document.getElementById('ed-filefield').value.trim()||'file';
-    const filePath=document.getElementById('ed-filepath').value.trim();
-    if(!ED_UPLOADED && !filePath){ toast('表单上传类型需要先上传文件或填写文件路径'); return; }
-    multipart={ fileField, uploadedFile: ED_UPLOADED||undefined, filePath: filePath||undefined };
+function validateDraft() {
+  const d = S.draft;
+  if (!(Number(d.probeInterval) >= 1 && Number(d.probeInterval) <= 1440)) return '巡检间隔需在 1–1440 分钟之间';
+  if (!(Number(d.timeoutMs) >= 1000 && Number(d.timeoutMs) <= 300000)) return '单请求超时需在 1000–300000 毫秒之间';
+  const jtt = d.jingban.templates || {};
+  for (const t of [jtt.alertTitle, jtt.recoverTitle]) if (t && len(t) > 12) return '京办/统一门户标题不能超过 12 字';
+  for (const t of [jtt.alertBody, jtt.recoverBody]) if (t && len(t) > 2000) return '京办/统一门户正文不能超过 2000 字';
+  if (d.alert.enable) {
+    if (!d.alert.smtp?.host || !d.alert.smtp?.auth?.user) return '邮件已启用：请填写 SMTP 服务器与发件账号';
+    if (!enabledRecvCount()) return '邮件已启用：请至少勾选一个收件人';
   }
-
-  try{
-    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({updateModel:{id:EDITING.id,service,name,url,kind,requestExample,apiKey,requestType,multipart}})});
-    const j=await r.json();
-    if(!j.ok){ toast('保存失败: '+(j.error||'未知错误')); return; }
-    // 同步覆盖项：相对清单默认的纳入/排除；清单模型 id 不变，自定义模型可能改 id
-    const ov={...(CFG.overrides||{})};
-    const newId=j.id||EDITING.id;
-    if(CFG.overrides?.[EDITING.id]) ov[newId]=CFG.overrides[EDITING.id];
-    delete ov[EDITING.id];
-    const defaultInc=EDITING.defaultInclude!==false;
-    if(inc!==defaultInc) ov[newId]=inc?'include':'exclude'; else delete ov[newId];
-    await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({overrides:ov})});
-    editClose();
-    toast('已保存: '+name);
-    await cfgLoad();
-  }catch(e){ toast('请求失败: '+e); }
+  if (d.jingban.enable) {
+    if (!d.jingban.baseUrl) return '统一门户已启用：请填写平台地址';
+    if (!d.jingban.detailPath) return '统一门户已启用：请填写落地页路由';
+    if (!enabledJbCount()) return '统一门户已启用：请至少勾选一个接收人';
+  }
+  return '';
 }
+async function saveDraft() {
+  const err = validateDraft();
+  if (err) { toast(err); return; }
+  const btn = $('#dirty-save');
+  if (btn) btn.disabled = true;
+  try {
+    syncContacts();
+    await post('/api/config', { settings: S.draft });
+    clearDirty();
+    await reloadCfg({ noStore: true });
+    toast('已保存，探测类设置从下一轮生效');
+  } catch (e) {
+    toast('保存失败：' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+$('#dirty-save').addEventListener('click', saveDraft);
+$('#dirty-discard').addEventListener('click', async () => {
+  clearDirty();
+  try { await reloadCfg({ noStore: true }); } catch (e) { /* ignore */ }
+  toast('已放弃改动');
+});
 
-/* ══════════ 页脚信息 + 初始化 ══════════ */
-async function tickFoot(){
-  try{
-    const s=await (await fetch('/api/status',{cache:'no-store'})).json();
-    if(s&&s.generatedAt){
-      const age=Math.floor((Date.now()-Date.parse(s.generatedAt))/60000);
-      document.getElementById('foot-gen').textContent='状态更新: '+fmtAge(age);
-    }else{
-      document.getElementById('foot-gen').textContent='尚无数据';
+/* ── 机房子表：清单 / 显示名 / 排序 ── */
+function allSheets() {
+  const set = new Set(S.seenSheets || []);
+  (S.cfg?.entries || []).forEach((e) => { if (e.sheet) set.add(e.sheet); });
+  Object.keys((S.keys && S.keys.keys) || {}).forEach((k) => set.add(k));
+  (S.draft?.sheetOrder || []).forEach((k) => set.add(k));
+  return [...set].filter(Boolean);
+}
+function sheetLabel(s) {
+  const lbl = (S.draft && S.draft.sheetLabels) || {};
+  const v = lbl[s];
+  return v && String(v).trim() ? String(v).trim() : s;
+}
+function orderSheets(list) {
+  const ord = (S.draft && S.draft.sheetOrder) || [];
+  const pos = (s) => { const i = ord.indexOf(s); return i < 0 ? ord.length : i; };
+  return list.slice().sort((a, b) => pos(a) - pos(b) || String(a).localeCompare(String(b), 'zh'));
+}
+function keyOf(s) {
+  const keys = (S.keys && S.keys.keys) || {};
+  return keys[s] || '';
+}
+function renderSheetPanel() {
+  const rows = $('#m-sheetrows');
+  if (!rows) return;
+  const sheets = orderSheets(allSheets());
+  const entries = (S.cfg && S.cfg.entries) || [];
+  const cnt = (s) => entries.filter((e) => e.sheet === s).length;
+  rows.innerHTML = sheets.map((s, i) => `<div class="sheetrow">
+      <span class="ord">${i + 1}</span>
+      <input type="text" data-sl="${esc(s)}" value="${esc(sheetLabel(s))}" placeholder="${esc(s)}">
+      <span class="dim">原名 ${esc(s)} · ${cnt(s)} 个模型${keyOf(s) ? '' : ' · <span style="color:var(--bad)">缺 Key</span>'}</span>
+      <span class="mv">
+        <button class="btn sm ghost" data-mv="${esc(s)}" data-dir="-1" title="上移" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn sm ghost" data-mv="${esc(s)}" data-dir="1" title="下移" ${i === sheets.length - 1 ? 'disabled' : ''}>↓</button>
+      </span>
+    </div>`).join('');
+}
+// 改名在失焦/回车时提交：逐字符提交会重渲染整个面板，导致焦点丢失、中文输入法丢字
+$('#m-sheetpanel').addEventListener('change', (e) => {
+  const inp = e.target.closest('input[data-sl]');
+  if (!inp) return;
+  const s0 = inp.dataset.sl;
+  const v = inp.value.trim();
+  if (!v || v === s0) delete S.draft.sheetLabels[s0];
+  else S.draft.sheetLabels[s0] = v;
+  markDirty('sheetLabels');
+  renderModels();
+});
+$('#m-sheetpanel').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.closest('input[data-sl]')) e.target.blur();
+});
+$('#m-sheetpanel').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-mv]');
+  if (!b) return;
+  const s0 = b.dataset.mv, dir = Number(b.dataset.dir);
+  const sheets = orderSheets(allSheets());
+  const i = sheets.indexOf(s0), j = i + dir;
+  if (i < 0 || j < 0 || j >= sheets.length) return;
+  const swapped = sheets.slice();
+  swapped[i] = sheets[j];
+  swapped[j] = s0;
+  S.draft.sheetOrder = swapped;
+  markDirty('sheetOrder');
+  renderModels();
+});
+$('#m-sheet-toggle').addEventListener('click', () => {
+  const p = $('#m-sheetpanel');
+  p.style.display = p.style.display === 'none' ? '' : 'none';
+});
+
+/* ── 模型清单：渲染 / 抽屉编辑 / 覆盖 / 删除 ── */
+function statusOf(id) {
+  const list = (S.status && S.status.entries) || [];
+  return list.find((e) => e.id === id) || null;
+}
+function hasKey(e) {
+  return !!(e.apiKey || keyOf(e.sheet));
+}
+function modelRows() {
+  const entries = (S.cfg && S.cfg.entries) || [];
+  const q = String(S.q || '').trim().toLowerCase();
+  return entries.filter((e) => {
+    if (S.sheet !== '__all__' && e.sheet !== S.sheet) return false;
+    if (S.chip === 'excluded' && e.effectiveInclude) return false;
+    if (S.chip === 'custom' && !e._custom) return false;
+    if (S.chip === 'nokey' && hasKey(e)) return false;
+    if (S.chip === 'failing') {
+      const st = statusOf(e.id);
+      if (!st || st.ok) return false;
     }
-  }catch(e){ /* ignore */ }
+    if (q) {
+      const hay = [e.name, e.service, e.url, sheetLabel(e.sheet), e.exampleModel].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function renderModels() {
+  const box = $('#m-rows');
+  if (!box) return;
+  renderSheetPanel();
+  const all = (S.cfg && S.cfg.entries) || [];
+  const inc = all.filter((e) => e.effectiveInclude).length;
+  $('#m-summary').textContent = `${all.length} 条 · 纳入 ${inc} · 已排除 ${all.length - inc} · 自定义 ${all.filter((e) => e._custom).length}`;
+
+  const sheets = orderSheets(allSheets()).filter((s) => all.some((e) => e.sheet === s));
+  $('#m-tabs').innerHTML = [['__all__', '全部机房', all.length]]
+    .concat(sheets.map((s) => [s, sheetLabel(s), all.filter((e) => e.sheet === s).length]))
+    .map((x) => `<button class="chip ${S.sheet === x[0] ? 'on' : ''}" data-msheet="${esc(x[0])}">${esc(x[1])} <span class="dim" style="font-weight:400">${x[2]}</span></button>`)
+    .join('');
+
+  const rows = modelRows();
+  if (!rows.length) { box.innerHTML = '<div class="empty">没有匹配的模型</div>'; return; }
+  box.innerHTML = `<table><thead><tr>
+      <th style="width:34px"><input type="checkbox" id="m-all"></th>
+      <th>模型</th><th>子表</th><th>类型</th><th>端点</th>
+      <th class="num">最近探测</th><th>状态</th><th class="act">操作</th>
+    </tr></thead><tbody>${rows.map((e) => {
+      const st = statusOf(e.id);
+      const when = st && st.at ? fmtAge(Math.floor((Date.now() - Date.parse(st.at)) / 60000)) : '—';
+      const badge = !st
+        ? '<span class="tag">未测</span>'
+        : (st.ok ? `<span class="tag ok">${esc(String(st.status || 200))}</span>` : `<span class="tag bad">${esc(String(st.status || '失败'))}</span>`);
+      const marks = (e._custom ? '<span class="tag">自定义</span>' : '') + (e._edited ? '<span class="tag">已编辑</span>' : '');
+      return `<tr data-mid="${esc(e.id)}">
+        <td><input type="checkbox" class="m-cb" data-mid="${esc(e.id)}"></td>
+        <td><div class="mono">${esc(e.name || '')} ${marks}</div>
+          <div class="dim" style="font-size:11px">${esc(e.exampleModel && e.exampleModel !== e.name ? e.exampleModel : (e.service || ''))}</div></td>
+        <td>${esc(sheetLabel(e.sheet))}</td>
+        <td><span class="tag">${esc(e.kind || '')}</span></td>
+        <td class="dim mono" style="font-size:11.5px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.url || '')}">${esc(e.url || '')}</td>
+        <td class="num dim">${when}</td>
+        <td>${badge}</td>
+        <td class="act" style="white-space:nowrap">
+          <a href="#" data-mact="edit" data-mid="${esc(e.id)}">编辑</a>
+          <a href="#" data-mact="${e.effectiveInclude ? 'exclude' : 'include'}" data-mid="${esc(e.id)}">${e.effectiveInclude ? '排除' : '纳入'}</a>
+          <a href="#" class="del" data-mact="del" data-mid="${esc(e.id)}">删除</a>
+        </td></tr>`;
+    }).join('')}</tbody></table>`;
 }
 
-tickHome(); tickDetail(); tickFoot();
-setInterval(()=>{tickHome();tickDetail();tickFoot();},5000);
+/* ── 抽屉 ── */
+function fillDrawer(e) {
+  const on = !!e;
+  $('#dr-title').textContent = on ? '编辑模型' : '添加模型';
+  $('#dr-sheet').value = on ? (e.sheet || '') : '';
+  $('#dr-service').value = on ? (e.service || '') : '';
+  $('#dr-name').value = on ? (e.name || '') : '';
+  $('#dr-url').value = on ? (e.url || '') : '';
+  $('#dr-kind').value = on ? (e.kind || 'custom') : 'custom';
+  $('#dr-ex').value = on ? (e.requestExample || '') : '';
+  $('#dr-apikey').value = '';
+  $('#dr-apikey').placeholder = on && e.apiKey ? '已配置（留空不改）' : '留空则用子表默认 Key';
+  $('#dr-reqtype').value = on ? (e.requestType || 'json') : 'json';
+  const mp = (on && e.multipart) || {};
+  $('#dr-filefield').value = mp.fileField || '';
+  $('#dr-filepath').value = mp.filePath || '';
+  $('#dr-filehint').textContent = mp.uploadedFile ? `已上传：${mp.uploadedFile}` : '';
+  S.uploaded = mp.uploadedFile || '';
+  $('#dr-file').value = '';
+  $('#dr-inc').checked = on ? !!e.effectiveInclude : true;
+  $('#dr-note').textContent = on
+    ? '编辑清单模型只写覆盖项，不动 catalog.json；改名或改 URL 会同步迁移纳入状态。'
+    : '添加的模型写入 overrides.json 的 customModels，不修改 catalog.json。';
+  $('#dr-req').style.display = 'none';
+  $('#dr-mp').style.display = ($('#dr-reqtype').value === 'multipart') ? '' : 'none';
+  S.editing = on ? e : null;
+  $('#drawer').classList.add('on');
+  setTimeout(() => $('#dr-name').focus(), 30);
+}
+function openDrawer(id) {
+  const e = ((S.cfg && S.cfg.entries) || []).find((x) => x.id === id) || null;
+  fillDrawer(e);
+}
+function openAddDrawer() { fillDrawer(null); }
+function closeDrawer() {
+  $('#drawer').classList.remove('on');
+  S.editing = null;
+  S.uploaded = '';
+}
+async function saveModel() {
+  const name = $('#dr-name').value.trim();
+  const url = $('#dr-url').value.trim();
+  if (!name || !url) {
+    $('#dr-req').style.display = '';
+    toast('模型名称和端点 URL 必填');
+    return;
+  }
+  const multipart = {
+    fileField: $('#dr-filefield').value.trim() || 'file',
+    filePath: $('#dr-filepath').value.trim() || undefined,
+    uploadedFile: S.uploaded || undefined,
+  };
+  const payload = {
+    sheet: $('#dr-sheet').value.trim() || undefined,
+    service: $('#dr-service').value.trim() || undefined,
+    name,
+    url,
+    kind: $('#dr-kind').value,
+    requestExample: $('#dr-ex').value,
+    requestType: $('#dr-reqtype').value,
+    multipart: $('#dr-reqtype').value === 'multipart' ? multipart : null,
+  };
+  const key = $('#dr-apikey').value.trim();
+  if (key) payload.apiKey = key;
+
+  const btn = $('#dr-save');
+  btn.disabled = true;
+  let savedId = null;
+  try {
+    if (S.editing) {
+      payload.id = S.editing.id;
+      const r = await post('/api/config', { updateModel: payload });
+      savedId = r.id || S.editing.id;
+      const arr = (S.cfg && S.cfg.entries) || [];
+      const idx = arr.findIndex((x) => x.id === S.editing.id);
+      if (idx >= 0) {
+        const merged = { ...arr[idx], ...payload, id: r.id || arr[idx].id, _edited: !arr[idx]._custom || arr[idx]._edited };
+        if (r.id && r.id !== arr[idx].id) merged._custom = true;
+        arr[idx] = merged;
+      }
+      toast('已保存模型修改');
+    } else {
+      const r = await post('/api/config', { addModel: payload });
+      savedId = r.id;
+      const entry = {
+        id: r.id, sheet: payload.sheet || '电信机房部署', service: payload.service || name,
+        name, exampleModel: name, kind: payload.kind, url: payload.url,
+        requestExample: payload.requestExample, requestType: payload.requestType,
+        multipart: payload.multipart, apiKey: payload.apiKey || '',
+        effectiveInclude: true, _custom: true, _edited: false,
+      };
+      if (S.cfg) S.cfg.entries = (S.cfg.entries || []).concat(entry);
+      toast('已添加模型');
+    }
+    if (payload.sheet) S.seenSheets.add(payload.sheet);
+    if (!$('#dr-inc').checked && savedId) await setInclude(savedId, false, true);
+    closeDrawer();
+    renderModels();
+  } catch (e) {
+    toast('保存模型失败：' + e.message, 6000);
+  } finally {
+    btn.disabled = false;
+  }
+}
+async function uploadDrFile() {
+  const f = $('#dr-file').files && $('#dr-file').files[0];
+  if (!f) return;
+  $('#dr-filehint').textContent = '上传中…';
+  try {
+    const fd = new FormData();
+    fd.append('file', f, f.name);
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || ('HTTP ' + res.status));
+    S.uploaded = d.path;
+    $('#dr-filehint').textContent = `已上传：${d.path}（${Math.round((d.size || 0) / 1024)} KB）`;
+  } catch (e) {
+    $('#dr-filehint').textContent = '上传失败：' + e.message;
+  }
+}
+
+/* ── 覆盖 / 批量 / 删除 ── */
+async function setInclude(id, include, quiet) {
+  if (!id) return;
+  try {
+    const map = { ...((S.cfg && S.cfg.overrides) || {}) };
+    map[id] = include ? 'include' : 'exclude';
+    await post('/api/config', { overrides: map });
+    if (S.cfg) S.cfg.overrides = map;
+    const e = ((S.cfg && S.cfg.entries) || []).find((x) => x.id === id);
+    if (e) e.effectiveInclude = include;
+    if (!quiet) { renderModels(); toast(include ? '已纳入巡检' : '已排除巡检'); }
+  } catch (e) {
+    toast('操作失败：' + e.message);
+  }
+}
+async function batchInclude(include) {
+  const ids = [...document.querySelectorAll('.m-cb:checked')].map((x) => x.dataset.mid);
+  if (!ids.length) { toast('先勾选模型'); return; }
+  try {
+    const map = { ...((S.cfg && S.cfg.overrides) || {}) };
+    ids.forEach((id) => { map[id] = include ? 'include' : 'exclude'; });
+    await post('/api/config', { overrides: map });
+    if (S.cfg) {
+      S.cfg.overrides = map;
+      S.cfg.entries.forEach((e) => { if (ids.includes(e.id)) e.effectiveInclude = include; });
+    }
+    renderModels();
+    toast(`${ids.length} 个模型已${include ? '纳入' : '排除'}`);
+  } catch (e) {
+    toast('批量操作失败：' + e.message);
+  }
+}
+async function deleteModel(id) {
+  const e = ((S.cfg && S.cfg.entries) || []).find((x) => x.id === id);
+  if (!e) return;
+  if (!confirm(`删除模型「${e.name}」？\n${e._custom ? '自定义模型会被真删除。' : '清单模型会记入删除列表，之后不再出现在看板与巡检中。'}`)) return;
+  try {
+    await post('/api/config', { deleteModel: id });
+    if (S.cfg) S.cfg.entries = S.cfg.entries.filter((x) => x.id !== id);
+    renderModels();
+    toast('已删除');
+  } catch (err) {
+    toast('删除失败：' + err.message);
+  }
+}
+
+/* ── 绑定 ── */
+$('#m-q').addEventListener('input', (e) => { S.q = e.target.value; renderModels(); });
+$('#m-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-chip]');
+  if (!b) return;
+  S.chip = b.dataset.chip;
+  [...$('#m-chips').children].forEach((c) => c.classList.toggle('on', c === b));
+  renderModels();
+});
+$('#m-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-msheet]');
+  if (!b) return;
+  S.sheet = b.dataset.msheet;
+  renderModels();
+});
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'm-all') {
+    const on = e.target.checked;
+    document.querySelectorAll('.m-cb').forEach((cb) => { cb.checked = on; });
+  }
+});
+$('#m-rows').addEventListener('click', async (e) => {
+  const a = e.target.closest('a[data-mact]');
+  if (!a) return;
+  e.preventDefault();
+  const id = a.dataset.mid;
+  const act = a.dataset.mact;
+  if (act === 'edit') return openDrawer(id);
+  if (act === 'include') return setInclude(id, true);
+  if (act === 'exclude') return setInclude(id, false);
+  if (act === 'del') return deleteModel(id);
+});
+$('#m-batch-inc').addEventListener('click', () => batchInclude(true));
+$('#m-batch-exc').addEventListener('click', () => batchInclude(false));
+$('#m-add').addEventListener('click', openAddDrawer);
+$('#dr-save').addEventListener('click', saveModel);
+$('#dr-reqtype').addEventListener('change', (e) => {
+  $('#dr-mp').style.display = e.target.value === 'multipart' ? '' : 'none';
+});
+$('#dr-file').addEventListener('change', uploadDrFile);
+document.querySelectorAll('#drawer [data-close]').forEach((b) => b.addEventListener('click', closeDrawer));
+$('#drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer') closeDrawer(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#drawer').classList.contains('on')) closeDrawer();
+});
+
+function fillKeyRows() {
+  if (!S.keys) return;
+  const sheets = orderSheets(allSheets());
+  const customN = Object.keys(S.keys.customKeys || {}).length;
+  $('#k-sub').textContent = `${sheets.length} 个子表 · ${customN} 个模型单独指定`;
+  $('#k-rows').innerHTML = sheets.map((s) => {
+    const k = keyOf(s);
+    const tail = k ? k.slice(-4) : '';
+    return `<div class="row">
+      <div class="lab"><b>${esc(sheetLabel(s))}</b><span>原名 ${esc(s)}</span></div>
+      <div class="fld">
+        <input type="password" class="w-l" data-key="${esc(s)}" placeholder="留空则清除该子表 Key" value="">
+        ${k ? `<span class="tag ok">已配置 · 末四位 ${esc(tail)}</span>` : '<span class="tag warn">未配置</span>'}
+        <button class="btn sm ghost" data-keyview="${esc(s)}">显示</button>
+      </div></div>`;
+  }).join('');
+  $('#k-custom').innerHTML = customN
+    ? Object.entries(S.keys.customKeys).map(([id, k]) => `<div style="padding:4px 0">${esc(id)} → <span class="tag ok">已单独指定 · 末四位 ${esc(String(k).slice(-4))}</span></div>`).join('')
+    : '暂无模型单独指定 Key（在模型编辑抽屉里填写「独立 API Key」即可）。';
+  $$('[data-keyview]').forEach((b) => b.addEventListener('click', () => {
+    const sheet = b.dataset.keyview;
+    const inp = $(`input[data-key="${CSS.escape(sheet)}"]`);
+    const isPwd = inp.type === 'password';
+    inp.type = isPwd ? 'text' : 'password';
+    b.textContent = isPwd ? '隐藏' : '显示';
+  }));
+}
+$('#k-save').addEventListener('click', async () => {
+  const keys = {};
+  const filled = $$('input[data-key]').map((i) => [i.dataset.key, i.value.trim()]).filter(([, v]) => v);
+  if (!filled.length) { toast('没有填写任何 Key'); return; }
+  filled.forEach(([k, v]) => { keys[k] = v; });
+  try {
+    await post('/api/keys', { keys });
+    toast('已保存 ' + filled.length + ' 个 Key');
+    await loadKeys();
+  } catch (e) { toast('保存失败：' + e.message); }
+});
+
+/* ══════════ 高级 ══════════ */
+function fillAdv() {
+  const st = S.status, cfg = S.cfg;
+  $('#adv-status').textContent = st?.generatedAt ? '最近一轮 ' + fmtAge(Math.max(0, Math.floor((Date.now() - Date.parse(st.generatedAt)) / 60000))) : '尚无巡检数据';
+  $('#adv-catalog').textContent = cfg?.catalogGeneratedAt ? '清单生成于 ' + new Date(cfg.catalogGeneratedAt).toLocaleDateString('zh-CN') : '清单时间未知';
+}
+$('#adv-export').addEventListener('click', () => {
+  const data = { exportedAt: new Date().toISOString(), settings: S.draft };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = 'llm-probe-settings.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('已导出当前草稿配置');
+});
+$('#adv-import').addEventListener('click', () => $('#adv-file').click());
+$('#adv-file').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const doc = JSON.parse(await f.text());
+    const settings = doc.settings || doc;
+    if (!settings || typeof settings !== 'object') throw new Error('文件里没有 settings 对象');
+    S.draft = draftFromSettings(settings);
+    markDirty('import');
+    fillAll();
+    toast('已导入到草稿，检查后再点「保存更改」', 5200);
+  } catch (err) { toast('导入失败：' + err.message); }
+  e.target.value = '';
+});
+$('#adv-reset-alert').addEventListener('click', async () => {
+  if (!confirm('清空 alert-state.json？所有模型会按首次失败重新计数，下一轮可能重新告警一次。')) return;
+  try {
+    const r = await post('/api/alert/reset');
+    toast(r.removed ? '告警状态已清空' : '本来就没有告警状态文件');
+  } catch (e) { toast('失败：' + e.message); }
+});
+$('#adv-reset-tpl').addEventListener('click', () => {
+  S.draft.jingban.templates = { ...DEFAULT_JB_TPL };
+  S.draft.alert.templates = { ...DEFAULT_MAIL_TPL };
+  markDirty('templates');
+  fillTpl();
+  toast('文案已恢复默认（草稿），记得保存');
+});
+
+/* ══════════ 立即巡检 ══════════ */
+let RUN_POLL = null;
+async function runNow() {
+  const btn = $('#btn-run');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = '巡检中…';
+  try {
+    const r = await post('/api/probe');
+    toast(r.started ? '已启动一轮巡检' : '已有巡检在跑，等它完成');
+    let waited = 0;
+    if (RUN_POLL) clearInterval(RUN_POLL);
+    await new Promise((resolve) => {
+      RUN_POLL = setInterval(async () => {
+        waited += 1500;
+        if (waited > 300000) { clearInterval(RUN_POLL); RUN_POLL = null; resolve(); return; }
+        try { const s = await api('/api/probe/status'); if (!s.running) { clearInterval(RUN_POLL); RUN_POLL = null; resolve(); } } catch { /* 继续等 */ }
+      }, 1500);
+    });
+    toast('巡检已完成，正在刷新');
+  } catch (e) { toast('触发失败：' + e.message); }
+  finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ 立即巡检';
+    await refreshHead();
+    if (S.page === 'detail') loadDetail();
+    if (S.page === 'logs') loadLogs(true);
+  }
+}
+$('#btn-run').addEventListener('click', runNow);
+
+/* ══════════ 启动 ══════════ */
+async function boot() {
+  try {
+    const id = await api('/__identity');
+    S.advInfo = { dataDir: id.dataDir || '', version: id.pluginVersion || id.version || '', engineVersion: id.version || '', port: location.port || '' };
+  } catch { S.advInfo = { dataDir: '', version: '', engineVersion: '', port: location.port || '' }; }
+  try { S.status = await api('/api/status'); } catch { /* 首轮还没跑过 */ }
+  try {
+    await reloadCfg();
+  } catch (e) {
+    toast('读取配置失败：' + e.message, 6000);
+  }
+  draftBindAll();
+  $('#a-test').addEventListener('click', sendTestMail);
+  $('#j-test').addEventListener('click', sendTestNotice);
+  $('#j-key-save').addEventListener('click', saveJingbanKey);
+  $('#j-refresh').addEventListener('click', refreshJingbanStatus);
+  await refreshHead();
+  await loadDetail();
+  go('home');
+  refreshJingbanStatus();
+  setInterval(() => { refreshHead(); }, 5000);
+  setInterval(() => {
+    if (S.page === 'logs' && !S.log.paused && S.log.before == null) loadLogs(true);
+  }, 3000);
+}
+boot();
 </script>
 </body>
 </html>

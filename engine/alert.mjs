@@ -9,7 +9,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { sendHtmlMail, parseReceivers } from './mailer.mjs';
-import { pushNotice, buildCard } from './jingban.mjs';
+import { pushNotice, buildCard, renderTemplate } from './jingban.mjs';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -36,7 +36,34 @@ function layout({ title, color, rows, footer }) {
   </div>`;
 }
 
-function buildAlertMail({ entry, m }) {
+function mailVars(entry, m, kind = 'alert') {
+  const name = entry.service || entry.name;
+  const errDetail = entry.status
+    ? `HTTP ${entry.status}${entry.error ? '：' + String(entry.error) : ''}`
+    : (entry.error ? String(entry.error) : '未知错误');
+  const models = [{ name, reason: errDetail }];
+  const rows = models
+    .map((x) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(x.name)}</td><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6;word-break:break-all">${esc(x.reason)}</td></tr>`)
+    .join('');
+  return {
+    name,
+    status: entry.status ?? '',
+    error: String(entry.error || '').slice(0, 200),
+    failStreak: m.failStreak ?? 0,
+    latencyMs: entry.latencyMs ?? '',
+    url: entry.url || '',
+    time: fmtLocal(entry.at || new Date().toISOString()),
+    count: 1,
+    ok: '',
+    total: '',
+    runId: m.runId ?? '',
+    models_rows: rows,
+    models_list: `${name}：${errDetail}`,
+    kind,
+  };
+}
+
+function buildAlertMail({ entry, m, templates = null }) {
   const name = entry.service || entry.name;
   const errDetail = entry.status
     ? `HTTP ${entry.status}${entry.error ? '：' + String(entry.error) : ''}`
@@ -55,10 +82,17 @@ function buildAlertMail({ entry, m }) {
     ],
     footer: '可访问监控面板查看详细数据。此邮件由大模型接口巡检自动发送，请勿直接回复。',
   });
-  return { subject: `【大模型接口告警】${name} 检测异常`, html };
+  const tpl = templates && typeof templates === 'object' ? templates : null;
+  const vars = mailVars(entry, m, 'alert');
+  const subject = renderTemplate(
+    tpl?.subjectAlert || '【大模型接口告警】{{name}} 检测异常',
+    { ...vars, error: String(entry.error || '').slice(0, 60) },
+  );
+  const htmlOut = tpl?.bodyAlert ? renderTemplate(tpl.bodyAlert, vars) : html;
+  return { subject, html: htmlOut };
 }
 
-function buildRecoverMail({ entry, m }) {
+function buildRecoverMail({ entry, m, templates = null }) {
   const name = entry.service || entry.name;
   const start = m.firstFailAt ? Date.parse(m.firstFailAt) : NaN;
   const mins = Number.isFinite(start) ? Math.max(0, Math.round((Date.now() - start) / 60000)) : null;
@@ -74,7 +108,15 @@ function buildRecoverMail({ entry, m }) {
     ],
     footer: '接口已恢复正常运行。可访问监控面板查看详细数据。此邮件由大模型接口巡检自动发送。',
   });
-  return { subject: `【大模型接口恢复】${name} 已恢复正常`, html };
+  const tpl2 = templates && typeof templates === 'object' ? templates : null;
+  const vars = mailVars(entry, m, 'recover');
+  vars.duration = mins == null ? '未知' : `${mins} 分钟`;
+  const subject = renderTemplate(
+    tpl2?.subjectRecover || '【大模型接口恢复】{{name}} 已恢复正常',
+    vars,
+  );
+  const htmlOut = tpl2?.bodyRecover ? renderTemplate(tpl2.bodyRecover, vars) : html;
+  return { subject, html: htmlOut };
 }
 
 /**
@@ -127,7 +169,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
       if (!m.firstFailAt) m.firstFailAt = e.at || new Date().toISOString();
 
       if (!m.alerted && m.failStreak >= failTimes && !smtpBroken) {
-        const r = await sendHtmlMail(smtp, { to: receivers, ...buildAlertMail({ entry: e, m }) });
+        const r = await sendHtmlMail(smtp, { to: receivers, ...buildAlertMail({ entry: e, m, templates: cfg.templates }) });
         if (r.ok) {
           m.alerted = true;
           m.alertedAt = new Date().toISOString();
@@ -143,7 +185,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
       m.okStreak = (Number(m.okStreak) || 0) + 1;
       m.failStreak = 0;
       if (m.alerted && m.okStreak >= recoverTimes && !smtpBroken) {
-        const r = await sendHtmlMail(smtp, { to: receivers, ...buildRecoverMail({ entry: e, m }) });
+        const r = await sendHtmlMail(smtp, { to: receivers, ...buildRecoverMail({ entry: e, m, templates: cfg.templates }) });
         if (r.ok) {
           m.alerted = false;
           m.recoveredAt = new Date().toISOString();
@@ -198,6 +240,7 @@ export async function pushRoundNotices({
       ok,
       total,
       runId,
+      templates: jingbanCfg.templates,
     });
     try {
       const r = await pushNotice(cfg, card, { log });

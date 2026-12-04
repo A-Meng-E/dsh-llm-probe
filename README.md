@@ -1,6 +1,6 @@
 # dsh-llm-probe — 巡检看板 · DeepSeek Harness 插件
 
-把本地「大模型接口可用性巡检」搬进 DSH：侧边栏一个「巡检看板」入口（带状态角标），主区一个全幅面板（原生工具条 + 同源 iframe 看板），并给 agent 提供 4 个巡检工具。
+把本地「大模型接口可用性巡检」搬进 DSH：侧边栏一个「巡检看板」入口（带状态角标），主区一个全幅面板（原生工具条 + 同源 iframe 看板），并给 agent 提供 4 个巡检工具。看板本身是 9 个独立页面：总览 / 模型详情 / 运行日志 / 巡检设置 / 告警与通知 / 文案模板 / 模型清单 / 密钥管理 / 高级。
 
 - **装上即用，不需要你另外准备巡检脚本**：引擎（`probe.mjs` / `server.mjs` / `dashboard.html` / `mailer.mjs` / `alert.mjs`）已经内置在 `engine/` 里。
 - 首次启动会在 `~/.dsh/llm-probe/` 自动建好数据目录并铺一份模板配置（2 个公开模型 + 空密钥），你只需要填一个 API Key 就能开始巡检；换模型、加密钥、看历史都在看板里做。
@@ -89,9 +89,9 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 >
 > 想沿用旧的一套巡检数据：把旧目录里的 `catalog.json` / `keys.json` / `overrides.json` 和 `out/`、`media/` 复制进数据目录即可（本插件 1.1.0 就是这么迁移的）。
 
-### 京办 / 站内信推送（可选）
+### 京办 / 统一门户推送（可选）
 
-看板「设置」页最下面的「京办 / 站内信通知」卡片负责配置，保存后写入 `overrides.json` 的 `settings.jingban`：
+看板「告警与通知」页的「京办 / 统一门户」卡片负责配置，保存后写入 `overrides.json` 的 `settings.jingban`：
 
 ```json
 {
@@ -102,18 +102,74 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
   "detailPath": "/portal/notices",
   "apiKeyFile": "jingban.key",
   "recipients": { "userIds": [], "roleCodes": [], "deptIds": [], "maxRecipients": 50 },
-  "retryDelaysMs": [60000, 120000, 240000]
+  "retryDelaysMs": [60000, 120000, 240000],
+  "templates": {
+    "alertTitle": "大模型接口告警",
+    "alertBody": "{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常",
+    "recoverTitle": "大模型接口恢复",
+    "recoverBody": "已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常"
+  }
 }
 ```
 
-- `channel` 只接受三个值：`IN_SITE`（站内信）、`JINGBAN`（京办卡片）、`BOTH`（两者都发）。
+- `channel` 只接受三个值：`IN_SITE`（统一门户站内信）、`JINGBAN`（京办卡片）、`BOTH`（两者都发）。看板上的「推送渠道」显示为「统一门户 / 京办 / 两者都发」，存的仍是这三个 API 值。
 - 通知 Key 的优先级：`settings.jingban.apiKey`（内联，一般不填）→ `apiKeyFile` 指向的文件（默认数据目录下 `jingban.key`）。
 - `detailPath` 必须是站内相对路径（禁止 `//`、`..`、`?`、`#`），用于消息点开后的落地页。
 - 接收人三选一或组合，全空会在发送前报 `config` 错误；超过 `maxRecipients`（默认 50）同样拒绝。
 - 发送结果写 `out/jingban.log`：每行一条 JSON（action / status / apiCode / durationMs / runId），Key 只显示末四位。
 - 触发时机：一轮巡检判定出「连续失败达到阈值」或「连续成功判定恢复」后，由 `alert.mjs` 调用 `pushRoundNotices()`，与邮件告警同批判定、互不影响。
 
-> ⚠️ 推送文案目前是**引擎内硬编码**，看板没有模板配置项：标题固定为「大模型接口告警」/「大模型接口恢复」，正文由失败（或恢复）模型名 + 轮次号拼成，京办限制标题 ≤12 字、正文 ≤75 字，超出会被 `fitText()` 截断。想改文案需改 `engine/jingban.mjs` 的 `buildCard()`。
+### 文案模板（看板「文案模板」页）
+
+京办标题/正文、邮件主题/标题行都可以在**看板「文案模板」页**里改，落到 `settings.jingban.templates` 与 `settings.alert.templates`：
+
+| 键 | 作用 | 上限 |
+|---|---|---|
+| `jingban.templates.alertTitle` / `recoverTitle` | 统一门户/京办卡片标题 | 12 字（平台硬限制） |
+| `jingban.templates.alertBody` / `recoverBody` | 卡片正文，**markdown**，支持多行与表格 | 2000 字 |
+| `alert.templates.subjectAlert` / `subjectRecover` | 邮件主题（告警/恢复） | 200 字 |
+| `alert.templates.bodyAlert` / `bodyRecover` | 邮件正文，**HTML**，支持内联样式与表格 | 20000 字 |
+
+京办/统一门户正文可用变量：
+
+| 变量 | 含义 |
+|---|---|
+| `{{count}}` / `{{names}}` | 本轮异常（或恢复）模型数与名单 |
+| `{{name}}` / `{{reason}}` | 首个模型的名称与原因 |
+| `{{ok}}` / `{{total}}` / `{{okRatio}}` | 正常数、总数、`正常/总数` |
+| `{{runId}}` | 轮次号 |
+| `{{time}}` | 告警时间（本地时间） |
+| `{{threshold}}` | 当前连续失败阈值 |
+| `{{models_table}}` | **逐模型的 markdown 表格行**，形如 `| 模型 | 原因 |`，直接放在表头下即可 |
+| `{{models_list}}` | 逐模型的 markdown 列表项 |
+
+邮件正文额外可用：`{{url}}` `{{status}}` `{{error}}` `{{failStreak}}` `{{latencyMs}}` `{{duration}}` `{{models_rows}}`（HTML `<tr>` 行，直接塞进 `<tbody>`）。
+
+- **留空 = 用内置默认文案**，所以没配置的机器行为与升级前一致；保存时超长直接拒绝（不会等到发送时才被平台截断）。
+- 单行正文仍会走 `fitText()` 兜底并保留 `#runId` 末 8 位；**多行（markdown）正文不再自动追加轮次号**，需要就写 `{{runId}}`。
+- 看板「文案模板」页右侧有 4 个实时预览：统一门户告警/恢复（按 markdown 渲染）、邮件告警/恢复（按 HTML 渲染）。「填入示例模板」可一键载入带表格的 markdown 范例。
+
+### 机房显示名（可选）
+
+`settings.sheetLabels` 是「子表名 → 显示名」的映射，看板「模型清单 → ⚙ 机房设置」里点着改：
+
+```json
+{ "sheetLabels": { "电信机房部署": "电信机房（一期）" }, "sheetOrder": ["电信机房部署", "裸机部署"] }
+```
+
+只影响看板显示，**不动** `catalog.json` / `keys.json` / 历史记录里的原始表名——改名不会割裂历史数据。
+
+### 运行日志页
+
+看板左侧「看板 → 运行日志」可直接翻引擎日志，底层是新增的只读接口：
+
+```
+GET /api/logs?source=engine|engine.1|rounds|jingban&lines=200&before=<字节偏移>&level=ERROR|WARN&q=<关键字>
+```
+
+- 只读、按字节偏移从尾部读，不整文件载入；单行超 500 字截断，`sk-`/`X-API-Key`/`apiKey`/`password` 自动打码。
+- `before` 传上一批返回的 `start` 即可「加载更早」，`more=false` 表示已到文件开头。
+- 另有 `POST /api/alert/reset` 清空 `out/alert-state.json`（看板「高级 → 清空告警状态」用的就是它），不删任何历史巡检记录。
 
 ## 2. 定时巡检（自动跑）
 

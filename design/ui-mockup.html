@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>大模型巡检 · 配置页布局示意（纯布局稿）</title>
+<style>
+  /* ── 设计变量 ───────────────────────────────────────────── */
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --line:#e5e7eb; --line-soft:#f0f1f3;
+    --txt:#111827; --txt-2:#4b5563; --txt-3:#9ca3af;
+    --primary:#2563eb; --primary-soft:#eff4ff;
+    --ok:#059669; --ok-soft:#ecfdf5; --warn:#d97706; --warn-soft:#fffbeb;
+    --bad:#dc2626; --bad-soft:#fef2f2; --new:#7c3aed; --new-soft:#f5f3ff;
+    --r:10px; --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--txt);
+    font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;cursor:pointer}
+  code{font-family:Consolas,"SF Mono",Monaco,monospace;font-size:12px;background:#f3f4f6;padding:1px 5px;border-radius:4px;color:#374151}
+
+  /* ── 顶部栏 ─────────────────────────────────────────────── */
+  .topbar{
+    position:sticky;top:0;z-index:20;height:58px;display:flex;align-items:center;gap:14px;
+    padding:0 22px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:15px;letter-spacing:.2px}
+  .brand small{font-weight:400;font-size:12px;color:var(--txt-3);letter-spacing:0}
+  .hp{display:flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;color:var(--txt-2)}
+  .led{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+  .topbar .sp{flex:1}
+  .meta{font-size:12px;color:var(--txt-3)}
+  .btn{
+    height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:#fff;
+    color:var(--txt);font-size:13px;display:inline-flex;align-items:center;gap:6px;
+  }
+  .btn:hover{border-color:#d1d5db;background:#fafafa}
+  .btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.pri:hover{background:#1d4ed8}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--primary)}
+  .btn.sm{height:28px;padding:0 10px;font-size:12px}
+  .btn.danger{color:var(--bad);border-color:#fecaca;background:var(--bad-soft)}
+
+  /* ── 布局骨架 ───────────────────────────────────────────── */
+  .wrap{display:grid;grid-template-columns:228px minmax(0,1fr);gap:0;max-width:1560px;margin:0 auto}
+  .rail{
+    position:sticky;top:58px;align-self:start;height:calc(100vh - 58px);
+    padding:18px 12px;border-right:1px solid var(--line);background:#fbfbfc;
+  }
+  .rail .grp{font-size:11px;font-weight:600;color:var(--txt-3);letter-spacing:.08em;text-transform:uppercase;padding:10px 10px 6px}
+  .rail a{
+    display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;
+    color:var(--txt-2);text-decoration:none;font-size:13px;
+  }
+  .rail a:hover{background:#f1f2f4;color:var(--txt)}
+  .rail a.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .rail a .ico{width:16px;text-align:center;opacity:.9}
+  .rail .foot{margin-top:14px;padding:10px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--txt-3);line-height:1.7}
+  .main{padding:22px 30px 120px;min-width:0}
+
+  /* ── 页头 ───────────────────────────────────────────────── */
+  .phead{display:flex;align-items:flex-end;gap:14px;margin:4px 0 18px}
+  .phead h1{margin:0;font-size:21px;letter-spacing:.2px}
+  .phead p{margin:0 0 2px;color:var(--txt-3);font-size:12.5px}
+  .phead .sp{flex:1}
+
+  /* ── 卡片 ───────────────────────────────────────────────── */
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden;
+  }
+  .card > .hd{
+    display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line-soft);
+  }
+  .card > .hd h2{margin:0;font-size:14.5px;font-weight:650}
+  .card > .hd .sp{flex:1}
+  .card > .hd .sub{font-size:12px;color:var(--txt-3)}
+  .sub-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0 2px}
+  .sub-hd h2{margin:0;font-size:13.5px;font-weight:650}
+  .sub-hd .sp{flex:1}
+  .card > .bd{padding:6px 18px 18px}
+  .row{display:flex;gap:18px;flex-wrap:wrap;padding:11px 0;border-bottom:1px dashed var(--line-soft)}
+  .row:last-child{border-bottom:0}
+  .row > .lab{width:170px;flex:none;padding-top:5px}
+  .row > .lab b{display:block;font-size:13px;font-weight:600;color:var(--txt)}
+  .row > .lab span{font-size:11.5px;color:var(--txt-3);line-height:1.5;display:block;margin-top:2px}
+  .row > .fld{flex:1;min-width:260px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .hintline{width:100%;font-size:11.5px;color:var(--txt-3);margin-top:-2px}
+
+  /* ── 表单控件 ───────────────────────────────────────────── */
+  input[type=text],input[type=password],input[type=number],select,textarea{
+    height:34px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:#fff;
+    color:var(--txt);font-size:13px;outline:none;min-width:0;
+  }
+  input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  input.w-s,input.w-m,input.w-l{width:auto}
+  .w-s{width:86px}.w-m{width:180px}.w-l{width:300px}.w-xl{width:100%}
+  .unit{font-size:12px;color:var(--txt-3);margin-left:-4px}
+  .sw{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--txt-2);user-select:none}
+  .sw i{width:34px;height:20px;border-radius:20px;background:#d1d5db;position:relative;transition:.15s;display:inline-block}
+  .sw i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+  .sw.on i{background:var(--primary)}
+  .sw.on i::after{left:16px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  .seg b{padding:7px 13px;font-size:12.5px;font-weight:500;color:var(--txt-2);border-right:1px solid var(--line)}
+  .seg b:last-child{border-right:0}
+  .seg b.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px 0 10px;
+    background:#f3f4f6;border-radius:14px;font-size:12px;color:var(--txt-2);
+  }
+  .chip em{font-style:normal;color:var(--txt-3);cursor:pointer;font-size:14px;line-height:1}
+  .chip.add{background:#fff;border:1px dashed #d1d5db;color:var(--txt-3);padding:0 10px}
+
+  /* ── 标签 / 状态 ────────────────────────────────────────── */
+  .tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:600;letter-spacing:.02em}
+  .tag.new{background:var(--new-soft);color:var(--new)}
+  .tag.chg{background:var(--primary-soft);color:var(--primary)}
+  .tag.ro{background:#f3f4f6;color:var(--txt-3)}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)}
+  .tag.warn{background:var(--warn-soft);color:var(--warn)}
+  .tag.bad{background:var(--bad-soft);color:var(--bad)}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.off{background:#d1d5db}
+  .dim{color:var(--txt-3)}
+  .err{width:100%;margin-top:6px;padding:8px 11px;background:var(--bad-soft);border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:12px}
+  .okbox{width:100%;margin-top:6px;padding:8px 11px;background:var(--ok-soft);border:1px solid #bbf7d0;border-radius:8px;color:#047857;font-size:12px}
+
+  /* ── 通道总览 ───────────────────────────────────────────── */
+  .chan{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-top:12px}
+  .chan .c{border:1px solid var(--line);border-radius:var(--r);padding:13px 14px;background:#fff}
+  .chan .c .t{display:flex;align-items:center;gap:7px;font-weight:650;font-size:13px}
+  .chan .c .d{font-size:11.5px;color:var(--txt-3);margin-top:4px;line-height:1.55}
+  .chan .c.off{background:#fafafa;border-style:dashed}
+
+  /* ── 文案模板 ───────────────────────────────────────────── */
+  .tpl{display:grid;grid-template-columns:1fr 300px;gap:20px;padding-top:12px}
+  .tpl .item{display:grid;grid-template-columns:92px minmax(0,1fr) 62px;gap:10px;align-items:start;padding:11px 0;border-bottom:1px dashed var(--line-soft)}
+  .tpl .item:last-child{border-bottom:0}
+  .tpl .item .k{font-size:12.5px;color:var(--txt-2);padding-top:7px}
+  .tpl .item .k b{color:var(--txt);font-weight:600}
+  .count{font-size:11px;color:var(--txt-3);padding-top:6px;text-align:right;white-space:nowrap}
+  .count.over{color:var(--bad);font-weight:600}
+  .vars{font-size:11px;color:var(--txt-3);margin-top:5px}
+  .vars code{background:#f5f3ff;color:#6d28d9}
+  /* 京办卡片预览 */
+  .im-card{
+    border:1px solid #dbe3ef;border-radius:12px;background:linear-gradient(180deg,#f8fafc,#fff);
+    padding:12px 14px;box-shadow:0 6px 18px rgba(16,24,40,.06);
+  }
+  .im-card .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#64748b}
+  .im-card .av{width:22px;height:22px;border-radius:6px;background:#e0edff;color:var(--primary);
+    display:grid;place-items:center;font-size:12px;font-weight:700}
+  .im-card .ti{font-weight:700;font-size:14px;margin:9px 0 4px;color:#0f172a}
+  .im-card .co{font-size:12.5px;color:#334155;line-height:1.65}
+  .im-card .ft{margin-top:9px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:11px;color:#94a3b8;display:flex;justify-content:space-between}
+  .im-meta{font-size:11px;color:var(--txt-3);margin-top:8px;display:flex;gap:12px;flex-wrap:wrap}
+
+  /* ── 表格 ───────────────────────────────────────────────── */
+  .tbar{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+  .tbar .sp{flex:1}
+  .fchips{display:flex;gap:6px}
+  .fchips b{padding:5px 11px;border-radius:16px;font-size:12px;font-weight:500;color:var(--txt-2);background:#f3f4f6}
+  .fchips b.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  table{width:100%;border-collapse:collapse}
+  th{
+    text-align:left;font-size:11.5px;font-weight:600;color:var(--txt-3);letter-spacing:.03em;
+    padding:9px 12px;background:#fafafa;border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  td{padding:10px 12px;border-bottom:1px solid var(--line-soft);font-size:12.5px;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fcfcfd}
+  td:last-child{white-space:nowrap}
+  .cb{width:15px;height:15px;border:1px solid #d1d5db;border-radius:4px;display:inline-block;vertical-align:-2px;background:#fff}
+  .cb.on{background:var(--primary);border-color:var(--primary);position:relative}
+  .cb.on::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(42deg)}
+  .mono{font-family:Consolas,Monaco,monospace;font-size:11.5px;color:var(--txt-2)}
+  .pager{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;font-size:12px;color:var(--txt-3)}
+  .pager .pg{display:flex;gap:6px}
+  .pager .pg b{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;font-weight:500;background:#fff;color:var(--txt-2)}
+  .pager .pg b.on{background:var(--primary);border-color:var(--primary);color:#fff}
+
+  /* ── 底部保存条 ─────────────────────────────────────────── */
+  .savebar{
+    position:fixed;left:0;right:0;bottom:0;z-index:30;
+    display:flex;align-items:center;gap:14px;padding:11px 24px;
+    background:rgba(17,24,39,.94);color:#fff;backdrop-filter:blur(6px);
+    font-size:12.5px;
+  }
+  .savebar .n{background:#fff;color:#111827;border-radius:10px;padding:1px 8px;font-weight:700;font-size:11.5px}
+  .savebar .sp{flex:1}
+  .savebar .btn{background:transparent;border-color:rgba(255,255,255,.28);color:#fff;height:30px}
+  .savebar .btn.pri{background:#fff;color:#111827;border-color:#fff}
+
+  /* ── 说明区块（示意图专用，不属于正式 UI） ─────────────── */
+  .notes{
+    margin:26px 0 0;border:1px dashed #c7d2fe;background:#f8faff;border-radius:var(--r);padding:18px 20px;
+  }
+  .notes h3{margin:0 0 4px;font-size:13.5px;color:#3730a3}
+  .notes p.lead{margin:0 0 12px;font-size:12px;color:#6366f1}
+  .notes ol{margin:0;padding-left:20px;font-size:12.5px;color:var(--txt-2);line-height:1.85}
+  .notes ol b{color:var(--txt)}
+  .notes .rule{margin-top:14px;padding-top:12px;border-top:1px dashed #c7d2fe;font-size:12px;color:var(--txt-2)}
+  .notes .rule b{color:#3730a3}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--txt-3)}
+  .draft-badge{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--warn);background:var(--warn-soft);
+    border:1px solid #fde68a;border-radius:6px;padding:2px 8px}
+</style>
+</head>
+<body>
+
+<!-- ══════════════ 顶部栏 ══════════════ -->
+<div class="topbar">
+  <div class="brand">🔍 大模型巡检<small>接口可用性看板 · 配置</small></div>
+  <div class="hp"><i class="led"></i>引擎正常 · 127.0.0.1:8787</div>
+  <div class="sp"></div>
+  <span class="meta">最近一轮 3 分钟前 · 117 个模型 · 间隔 10 分钟</span>
+  <button class="btn sm">查看日志</button>
+  <button class="btn sm">⚡ 立即巡检</button>
+</div>
+
+<div class="wrap">
+
+  <!-- ══════════════ 左栏导航 ══════════════ -->
+  <aside class="rail">
+    <div class="grp">看板</div>
+    <a href="#"><span class="ico">📊</span>总览</a>
+    <a href="#"><span class="ico">📋</span>模型详情</a>
+
+    <div class="grp">配置</div>
+    <a href="#" class="on"><span class="ico">⏱</span>巡检设置</a>
+    <a href="#"><span class="ico">📣</span>告警与通知<span class="sp"></span></a>
+    <a href="#"><span class="ico">✏️</span>文案模板<span class="tag new" style="margin-left:auto">新增</span></a>
+    <a href="#"><span class="ico">🧩</span>模型清单</a>
+    <a href="#"><span class="ico">🔑</span>密钥管理</a>
+    <a href="#"><span class="ico">🧰</span>高级</a>
+
+    <div class="foot">
+      插件 v1.5.0<br>引擎端口 8787<br>数据目录 ~/.dsh/llm-probe
+    </div>
+  </aside>
+
+  <!-- ══════════════ 主区 ══════════════ -->
+  <main class="main">
+
+    <div class="phead">
+      <div>
+        <h1>配置</h1>
+        <p>所有改动先进入草稿，点右下角「保存更改」后生效；探测类设置从下一轮巡检开始。</p>
+      </div>
+      <div class="sp"></div>
+      <span class="draft-badge">● 3 项未保存</span>
+    </div>
+
+    <!-- ────────── 1. 巡检设置 ────────── -->
+    <section class="card" id="sec-probe">
+      <div class="hd">
+        <h2>巡检设置</h2>
+        <span class="tag ro">改动在下一轮生效</span>
+        <div class="sp"></div>
+        <span class="sub">当前间隔 10 分钟 · 下次约 7 分钟后</span>
+      </div>
+      <div class="bd">
+
+        <div class="row">
+          <div class="lab"><b>巡检间隔</b><span>两轮之间的最短间隔</span></div>
+          <div class="fld">
+            <div class="seg">
+              <b>5 分钟</b><b class="on">10 分钟</b><b>15 分钟</b><b>30 分钟</b><b>自定义</b>
+            </div>
+            <input type="number" class="w-s" value="10"><span class="unit">分钟</span>
+            <span class="hintline">允许 1–1440 分钟。改动后不会重置已排定的下一轮，只会影响之后的节奏。</span>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lab"><b>单请求超时</b><span>超过即记为失败</span></div>
+          <div class="fld">
+            <input type="number" class="w-m" value="120000"><span class="unit">毫秒（=120 秒）</span>
+            <div class="err">⚠ 超出允许范围：1000–300000 毫秒。上一次保存被拒绝，此处为未保存的草稿值。</div>
+            <span class="hintline">大模型冷启动较慢，建议不低于 60000 毫秒。</span>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lab"><b>调度方式</b><span>由插件内定时器驱动</span></div>
+          <div class="fld">
+            <div class="seg"><b class="on">随 DSH 运行自动巡检</b><b>仅手动</b></div>
+            <span class="hint ro">当前：随 DSH 运行（auto）</span>
+            <span class="hintline">没有使用 Windows 计划任务；DSH 退出后巡检暂停，重新打开自动续上。</span>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lab"><b>并发与引擎</b><span>只读信息</span></div>
+          <div class="fld">
+            <span class="tag ro">并发 8 路（代码内固定）</span>
+            <span class="tag ro">端口 8787（cordis.patch.yml）</span>
+            <span class="tag ro">数据目录 ~/.dsh/llm-probe</span>
+            <span class="hintline">这三项不在看板里改，避免与宿主注册信息不一致。</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ────────── 2. 告警与通知 ────────── -->
+    <section class="card" id="sec-alert">
+      <div class="hd">
+        <h2>告警与通知</h2>
+        <span class="tag chg">三通道在此统一编排</span>
+        <div class="sp"></div>
+        <span class="sub">邮件与京办各自独立，互不影响</span>
+      </div>
+      <div class="bd">
+
+        <div class="chan">
+          <div class="c">
+            <div class="t"><i class="dot ok"></i>邮件</div>
+            <div class="d">SMTP 已配置，收件人 3 个<br>阈值：连续失败 3 次告警 / 连续成功 3 次恢复</div>
+          </div>
+          <div class="c">
+            <div class="t"><i class="dot ok"></i>京办卡片</div>
+            <div class="d">通道 BOTH · 接收人 3 项<br>最近推送：2 小时前（SENT）</div>
+          </div>
+          <div class="c off">
+            <div class="t"><i class="dot off"></i>统一门户站内信</div>
+            <div class="d">与京办共用同一通道配置<br>当前 channel=BOTH，站内信已随京办一起发</div>
+          </div>
+        </div>
+
+        <!-- 2.1 邮件 -->
+        <div style="margin-top:20px;padding-top:4px;border-top:1px solid var(--line-soft)">
+          <div class="sub-hd">
+            <h2 style="font-size:13.5px">✉️ 邮件</h2>
+            <span class="sw on" style="margin-left:6px"><i></i>已启用</span>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>SMTP</b><span>发信服务器与账号</span></div>
+            <div class="fld">
+              <input type="text" class="w-m" value="smtp.163.com" placeholder="smtp.example.com">
+              <input type="number" class="w-s" value="465">
+              <span class="sw on"><i></i>SSL/TLS</span>
+              <span class="hintline">465 走隐式 TLS；587 走 STARTTLS（代码已自动区分）。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>账号与授权码</b><span>授权码明文存放在数据目录</span></div>
+            <div class="fld">
+              <input type="text" class="w-m" value="alert@company.com">
+              <input type="password" class="w-m" value="••••••••••••" placeholder="邮箱授权码">
+              <span class="tag warn">明文存储</span>
+              <span class="hintline">存放在 overrides.json，请确保数据目录权限可控。建议后续接入系统密钥库。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>发件人显示名</b><span>收件人看到的发信人</span><span class="tag new" style="margin-top:4px">新增</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" value="大模型接口巡检">
+              <span class="hintline">后端已支持 <code>smtp.fromName</code>，本次只把它暴露到界面上，无需改后端。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>收件人</b><span>多个用回车分隔</span></div>
+            <div class="fld">
+              <div class="chips">
+                <span class="chip">运维组 &lt;ops@company.com&gt;<em>×</em></span>
+                <span class="chip">值班手机 &lt;duty@company.com&gt;<em>×</em></span>
+                <span class="chip">张工 &lt;zhang@company.com&gt;<em>×</em></span>
+                <span class="chip add">+ 添加</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>告警阈值</b><span>过滤瞬时抖动</span></div>
+            <div class="fld">
+              <span class="dim">连续失败</span><input type="number" class="w-s" value="3"><span class="unit">次告警</span>
+              <span class="dim" style="margin-left:14px">连续成功</span><input type="number" class="w-s" value="3"><span class="unit">次恢复</span>
+              <span class="hintline">同一模型在恢复前不会重复告警；状态记录在 alert-state.json。</span>
+            </div>
+          </div>
+
+          <div class="row" style="border-bottom:0">
+            <div class="lab"><b>自检</b><span>用当前草稿值发一封</span></div>
+            <div class="fld">
+              <button class="btn">发送测试邮件</button>
+              <span class="okbox" style="width:auto">✓ 上次测试：2026-12-04 09:12 发送成功</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2.2 京办 / 统一门户 -->
+        <div style="margin-top:16px;padding-top:4px;border-top:1px solid var(--line-soft)">
+          <div class="sub-hd">
+            <h2 style="font-size:13.5px">🏢 京办 / 统一门户</h2>
+            <span class="sw on" style="margin-left:6px"><i></i>已启用</span>
+            <span class="sw" style="margin-left:10px"><i></i>试运行（只记日志）</span>
+            <div class="sp"></div>
+            <span class="tag chg">保存前预检</span>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>推送渠道</b><span>卡片发到哪里</span></div>
+            <div class="fld">
+              <div class="seg"><b>站内信</b><b>京办卡片</b><b class="on">两者都发</b></div>
+              <span class="hintline">三个选项对应接口的 <code>channel</code>（IN_SITE / JINGBAN / BOTH），同一套平台 API。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>平台地址</b><span>统一门户内网域名</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" value="http://ai.zwfwj.bj.cegn">
+              <span class="tag ro">默认值</span>
+              <span class="hintline">接口路径固定为 <code>/api/v1/open/notices</code>，服务账号由后端常量提供。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>落地页路由</b><span>点卡片后打开哪里</span></div>
+            <div class="fld">
+              <input type="text" class="w-l" value="/portal/notices">
+              <div class="err">⚠ detailPath 必须以 / 开头且不含 ..（当前为草稿值，保存前会被拒绝）</div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>通知 Key</b><span>X-API-Key，写入 jingban.key</span></div>
+            <div class="fld">
+              <input type="password" class="w-l" value="••••••••••••••••">
+              <span class="tag ok">已配置 · 末四位 8f2a</span>
+              <button class="btn sm">替换</button>
+              <span class="hintline">保存后只回显末四位，不提供明文查看。</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="lab"><b>接收人</b><span>至少填一类，最多 50 项</span></div>
+            <div class="fld">
+              <div style="width:100%">
+                <div class="chips" style="margin-bottom:8px">
+                  <span class="dim" style="width:56px;font-size:12px;padding-top:4px">用户</span>
+                  <span class="chip">477226742056574976<em>×</em></span>
+                  <span class="chip">512004883120328704<em>×</em></span>
+                  <span class="chip add">+ userId</span>
+                </div>
+                <div class="chips" style="margin-bottom:8px">
+                  <span class="dim" style="width:56px;font-size:12px;padding-top:4px">角色</span>
+                  <span class="dim" style="font-size:12px">未配置（可空）</span>
+                  <span class="chip add">+ roleCode</span>
+                </div>
+                <div class="chips">
+                  <span class="dim" style="width:56px;font-size:12px;padding-top:4px">部门</span>
+                  <span class="chip">运维一处<em>×</em></span>
+                  <span class="chip add">+ deptId</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="border-bottom:0">
+            <div class="lab"><b>自检</b><span>发一张测试卡片</span></div>
+            <div class="fld">
+              <button class="btn">发送测试通知</button>
+              <button class="btn ghost">查看最近通知</button>
+              <span class="hintline">与测试邮件不同，这里会真实调用平台接口；建议先开「试运行」。</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ────────── 3. 文案模板 ────────── -->
+    <section class="card" id="sec-tpl">
+      <div class="hd">
+        <h2>文案模板</h2>
+        <span class="tag new">新增</span>
+        <div class="sp"></div>
+        <span class="sub">左右实时联动 · 超长会被平台截断，因此在这里提前计数</span>
+      </div>
+      <div class="bd">
+        <div class="tpl">
+
+          <div>
+            <div class="item">
+              <div class="k"><b>告警标题</b><br><span class="dim">京办/站内信</span></div>
+              <div>
+                <input type="text" class="w-xl" value="大模型接口告警">
+                <div class="vars">可用变量：<code>{{count}}</code> <code>{{name}}</code> （单模型时）</div>
+              </div>
+              <div class="count">7 / 12</div>
+            </div>
+
+            <div class="item">
+              <div class="k"><b>告警正文</b><br><span class="dim">京办/站内信</span></div>
+              <div>
+                <input type="text" class="w-xl" value="{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常">
+                <div class="vars">可用变量：<code>{{count}}</code> <code>{{names}}</code> <code>{{ok}}</code> <code>{{total}}</code> <code>{{runId}}</code></div>
+              </div>
+              <div class="count">44 / 75</div>
+            </div>
+
+            <div class="item">
+              <div class="k"><b>恢复标题</b><br><span class="dim">京办/站内信</span></div>
+              <div>
+                <input type="text" class="w-xl" value="大模型接口恢复">
+                <div class="vars">可用变量：<code>{{count}}</code> <code>{{name}}</code></div>
+              </div>
+              <div class="count">7 / 12</div>
+            </div>
+
+            <div class="item">
+              <div class="k"><b>恢复正文</b><br><span class="dim">京办/站内信</span></div>
+              <div>
+                <input type="text" class="w-xl" value="已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常">
+                <div class="vars">可用变量：<code>{{count}}</code> <code>{{names}}</code> <code>{{ok}}</code> <code>{{total}}</code> <code>{{runId}}</code></div>
+              </div>
+              <div class="count">46 / 75</div>
+            </div>
+
+            <div class="item">
+              <div class="k"><b>邮件主题</b><br><span class="dim">邮件</span></div>
+              <div>
+                <input type="text" class="w-xl" value="【大模型接口告警】{{name}} 检测异常">
+                <div class="vars">可用变量：<code>{{name}}</code> <code>{{status}}</code></div>
+              </div>
+              <div class="count">24 / 120</div>
+            </div>
+
+            <div class="item" style="border-bottom:0">
+              <div class="k"><b>邮件标题行</b><br><span class="dim">邮件 HTML 顶部</span></div>
+              <div>
+                <input type="text" class="w-xl" value="🔴 故障告警">
+                <div class="vars">只影响表头文字，版式与配色仍走内置模板。</div>
+              </div>
+              <div class="count">6 / 30</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="dim" style="font-size:11.5px;margin-bottom:8px">京办 / 站内信卡片预览（用当前草稿值渲染）</div>
+            <div class="im-card">
+              <div class="h"><span class="av">检</span>大模型接口巡检 · 通知</div>
+              <div class="ti">大模型接口告警</div>
+              <div class="co">3 个模型异常：qwen36-27b-18(HTTP 503)、deepseek-v3(超时)、glm-4-air(空响应)，114/117 正常</div>
+              <div class="ft"><span>2026-12-04 10:58</span><span>#a1b2c3d4</span></div>
+            </div>
+            <div class="im-meta">
+              <span>正文 44 字（上限 75）</span>
+              <span>标题 7 字（上限 12）</span>
+            </div>
+            <div class="err" style="margin-top:12px">⚠ 正文若超过 75 字，平台会直接拒绝；当前策略是超长截断并在末尾保留 <code>#runId</code>。建议在保存时就拦住。</div>
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn sm">恢复默认文案</button>
+              <button class="btn sm ghost">插入变量</button>
+            </div>
+            <div class="hintline" style="margin-top:10px">说明：模板落盘为 <code>settings.jingban.templates</code> 与 <code>settings.alert.templates</code>；为空时用内置默认，因此未配置的机器行为不变。</div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────── 4. 模型清单 ────────── -->
+    <section class="card" id="sec-models">
+      <div class="hd">
+        <h2>模型清单</h2>
+        <span class="tag chg">从配置页拆出为独立页</span>
+        <div class="sp"></div>
+        <span class="sub">117 条 · 纳入 112 · 已排除 5 · 自定义 2</span>
+      </div>
+
+      <div class="tbar">
+        <input type="text" class="w-m" placeholder="搜索模型 / 服务 / 端点…">
+        <div class="fchips">
+          <b class="on">全部 117</b><b>已排除 5</b><b>自定义 2</b><b>当前异常 3</b><b>缺密钥 1</b>
+        </div>
+        <div class="sp"></div>
+        <button class="btn sm">批量纳入</button>
+        <button class="btn sm">批量排除</button>
+        <button class="btn sm pri">＋ 添加模型</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:36px"><span class="cb"></span></th>
+            <th>模型</th><th>子表 / 服务</th><th>端点</th>
+            <th style="width:96px">最近探测</th><th style="width:92px">状态</th><th style="width:156px">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="cb on"></span></td>
+            <td><b>qwen36-27b-18</b> <span class="tag ro">chat</span></td>
+            <td>电信机房部署</td>
+            <td class="mono">172.26.154.75:8000/v1</td>
+            <td>2 分钟前</td>
+            <td><i class="dot ok"></i><span class="tag ok">200</span></td>
+            <td><button class="btn sm ghost">编辑</button><button class="btn sm ghost">排除</button></td>
+          </tr>
+          <tr>
+            <td><span class="cb"></span></td>
+            <td><b>deepseek-v3</b> <span class="tag ro">chat</span></td>
+            <td>城市大脑</td>
+            <td class="mono">10.8.3.21:8080/v1</td>
+            <td>2 分钟前</td>
+            <td><i class="dot bad"></i><span class="tag bad">503</span></td>
+            <td><button class="btn sm ghost">编辑</button><button class="btn sm ghost">纳入</button></td>
+          </tr>
+          <tr>
+            <td><span class="cb on"></span></td>
+            <td><b>glm-4-air</b> <span class="tag new">★ 自定义</span></td>
+            <td>手动添加</td>
+            <td class="mono">172.26.154.80:8030/…</td>
+            <td>2 分钟前</td>
+            <td><i class="dot warn"></i><span class="tag warn">空响应</span></td>
+            <td><button class="btn sm ghost">编辑</button><button class="btn sm ghost">删除</button></td>
+          </tr>
+          <tr>
+            <td><span class="cb on"></span></td>
+            <td><b>audio-tts-01</b> <span class="tag ro">multipart</span></td>
+            <td>电信新环境</td>
+            <td class="mono">172.26.154.80:8030/…</td>
+            <td>2 分钟前</td>
+            <td><i class="dot ok"></i><span class="tag ok">200</span></td>
+            <td><button class="btn sm ghost">编辑</button><button class="btn sm ghost">排除</button></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="pager">
+        <span>第 1–20 条，共 117 条（搜索与筛选都在服务端无关的纯前端过滤）</span>
+        <div class="pg"><b>‹</b><b class="on">1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>›</b></div>
+      </div>
+    </section>
+
+    <!-- ────────── 5. 密钥管理 ────────── -->
+    <section class="card" id="sec-keys">
+      <div class="hd">
+        <h2>密钥管理</h2>
+        <div class="sp"></div>
+        <span class="sub">按子表配置默认 Key · 手动模型可在编辑抽屉里单独指定</span>
+      </div>
+      <div class="bd">
+        <div class="row">
+          <div class="lab"><b>电信机房部署</b><span>8 个模型在用</span></div>
+          <div class="fld">
+            <input type="password" class="w-l" value="••••••••••••••••">
+            <button class="btn sm ghost">显示</button>
+            <span class="tag ok">末四位 8f2a</span>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lab"><b>城市大脑</b><span>14 个模型在用</span></div>
+          <div class="fld">
+            <input type="password" class="w-l" value="••••••••••••••••">
+            <button class="btn sm ghost">显示</button>
+            <span class="tag ok">末四位 c017</span>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lab"><b>电信新环境</b><span>1 个模型缺密钥</span></div>
+          <div class="fld">
+            <input type="text" class="w-l" value="" placeholder="尚未配置">
+            <span class="tag bad">缺失</span>
+            <div class="err">⚠ 该子表下有模型将全部探测失败，请补 Key 或把对应模型排除。</div>
+          </div>
+        </div>
+        <div class="row" style="border-bottom:0">
+          <div class="lab"><b>京办通知 Key</b><span>X-API-Key</span></div>
+          <div class="fld">
+            <span class="tag ok">已配置 · 末四位 8f2a</span>
+            <button class="btn sm">替换</button>
+            <span class="hintline">与上方「京办 / 统一门户」里的是同一个 Key，这里只做集中展示，避免两处不一致。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────── 6. 高级 ────────── -->
+    <section class="card" id="sec-adv">
+      <div class="hd">
+        <h2>高级</h2>
+        <span class="tag ro">只读信息与危险操作</span>
+      </div>
+      <div class="bd">
+        <div class="row">
+          <div class="lab"><b>运行信息</b><span>来自 /api/info</span></div>
+          <div class="fld">
+            <span class="tag ro">数据目录 C:\Users\Admin\.dsh\llm-probe</span>
+            <span class="tag ro">端口 8787</span>
+            <span class="tag ro">插件 v1.5.0 / 引擎 1.1.0</span>
+            <button class="btn sm ghost">复制目录路径</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lab"><b>配置备份</b><span>导出/导入 overrides.json</span></div>
+          <div class="fld">
+            <button class="btn sm">导出配置 JSON</button>
+            <button class="btn sm">导入配置</button>
+            <span class="hintline">导入会覆盖 overrides.json，导入前自动在数据目录留一份 .bak。</span>
+          </div>
+        </div>
+        <div class="row" style="border-bottom:0">
+          <div class="lab"><b>危险操作</b><span>不可撤销</span></div>
+          <div class="fld">
+            <button class="btn sm danger">清空告警状态（alert-state.json）</button>
+            <button class="btn sm danger">恢复默认文案</button>
+            <button class="btn sm danger">重置全部配置</button>
+            <span class="hintline">重置只清 overrides.json 里的设置项，不删探测流水（probes.jsonl）。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────── 示意图说明（非正式 UI） ────────── -->
+    <div class="notes">
+      <h3>这份示意图想解决什么</h3>
+      <p class="lead">当前「配置」是单页长滚动，把模型维护、密钥、添加模型、巡检设置、邮件告警、京办通知、模型清单混在一起，且保存方式有 4 种（勾选即存 / 区块按钮 / 单独保存 Key / 单独保存间隔）。下面是拟调整方向。</p>
+      <ol>
+        <li><b>拆页</b>：配置区拆成 6 个左栏入口（巡检设置 / 告警与通知 / 文案模板 / 模型清单 / 密钥 / 高级），模型清单这种高频大数据量页面单独成页，不再塞在配置底部。</li>
+        <li><b>统一保存语义</b>：所有字段都先入草稿，右下角固定「保存更改」条显示未保存数量；只有「模型勾选」保持即时保存（量大且操作频繁，逐条保存更顺手），并在表头明确标注。</li>
+        <li><b>告警总览前置</b>：进入「告警与通知」先看到三通道状态卡（邮件 / 京办卡片 / 站内信），再展开各自明细，避免现在“只有一堆输入框、不知道哪些通了”。</li>
+        <li><b>文案模板独立成节</b>：把四段标题/正文 + 邮件主题做成可编辑模板，带变量提示、字数计数和右侧实时卡片预览——这是目前完全缺失、也是“推送内容改不了”的直接原因。</li>
+        <li><b>校验前移</b>：超时、SMTP 端口、阈值、detailPath、接收人数量改为保存前预检并就地标红，不再等到下一轮推送才报错。</li>
+        <li><b>只读项显式化</b>：端口、数据目录、并发 8、服务账号、接口路径统一打「只读」标签，避免用户以为能改却改了没用。</li>
+        <li><b>新增字段只做加法</b>：`发件人显示名`、`文案模板`、`配置导出/导入`、`危险区` 四项是新增；其余全是现有字段的重新排版，不改后端接口。</li>
+        <li><b>主题适配</b>：示意图用浅色 tokens 呈现版式；正式实现会沿用现有 <code>var(--p-*)</code> 变量，保证与 DSH 深色/浅色主题一致。</li>
+      </ol>
+      <div class="rule">
+        <b>本文件仅布局示意：</b>内联 CSS、无 JS、不请求任何接口、按钮均无行为。确认版式与信息分组后，我再改工作副本里的 <code>engine/dashboard.html</code>。
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══════════════ 底部保存条 ══════════════ -->
+<div class="savebar">
+  <span>● <span class="n">3</span> 项改动待保存（巡检间隔、超时、邮件收件人）</span>
+  <div class="sp"></div>
+  <button class="btn">放弃更改</button>
+  <button class="btn pri">保存更改</button>
+</div>
+
+</body>
+</html>

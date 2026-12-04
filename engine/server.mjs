@@ -11,7 +11,7 @@
  *   POST /api/config       {overrides} | {addModel} | {deleteModel} | {settings}
  */
 import http from 'node:http';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, open, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
@@ -43,6 +43,113 @@ async function readJSON(p) {
 }
 async function readText(p) {
   try { return await readFile(p, 'utf8'); } catch { return null; }
+}
+
+/* ── 日志页支撑：只读窗口读取 + 脱敏 + 文案模板校验 ── */
+const LOG_MAX_LINE = 500;
+const LOG_CHUNK = 512 * 1024;
+const LOG_SOURCES = {
+  engine: () => path.join(OUTDIR, 'probe.log'),
+  'engine.1': () => path.join(OUTDIR, 'probe.log.1'),
+  rounds: () => path.join(OUTDIR, 'rounds.jsonl'),
+  jingban: () => path.join(OUTDIR, 'jingban.log'),
+};
+
+function maskSecrets(line) {
+  return String(line)
+    .replace(/\b(sk-[A-Za-z0-9._-]{6,})/g, (m) => m.slice(0, 3) + '*'.repeat(Math.min(24, m.length - 3)))
+    .replace(/(X-API-Key|apiKey|password|passwd)("?\s*[:=]\s*"?)([^\s",}]{6,})/gi, (m, k, sep, v) => k + sep + v.slice(0, 2) + '*'.repeat(6));
+}
+
+function classify(line) {
+  if (/\b(ERROR|FATAL|fatal)\b|\[FAIL\]|\[ERR\]/.test(line)) return 'ERROR';
+  if (/\bWARN\b|\[WARN\]|超时|timeout|跳过|skipped/.test(line)) return 'WARN';
+  return 'INFO';
+}
+
+/** 把 probe.log 的一行拆成 { ts, src, lv, msg }；无法识别时整行当 msg。 */
+function parseEngineLine(line) {
+  const m = line.match(/^\[([^\]]+)\]\s*(?:\[([^\]]+)\]\s*)?(.*)$/);
+  if (!m) return { ts: '', src: '', lv: classify(line), msg: line };
+  return { ts: m[1], src: m[2] || '', lv: classify(line), msg: m[3] || '' };
+}
+
+function parseJsonlLine(line, kind) {
+  try {
+    const o = JSON.parse(line);
+    if (kind === 'rounds') {
+      const ok = o.ok ?? '?';
+      const total = o.total ?? '?';
+      const lv = o.failed ? 'WARN' : 'INFO';
+      return {
+        ts: String(o.startedAt || '').replace('T', ' ').slice(0, 19),
+        src: 'round',
+        lv,
+        msg: `runId=${o.runId || ''} ${ok}/${total} 正常 · ${o.failed ?? 0} 失败 · ${o.durationMs ?? '?'}ms`,
+      };
+    }
+    const lv = o.ok === false ? 'ERROR' : 'INFO';
+    return {
+      ts: String(o.ts || '').replace('T', ' ').slice(0, 19),
+      src: 'jingban',
+      lv,
+      msg: `${o.action || ''} ${o.method || ''} ${o.path || ''} → ${o.status ?? ''} ${o.code || ''} · ${o.durationMs ?? '?'}ms${o.error ? ' · ' + o.error : ''}`,
+    };
+  } catch {
+    return { ts: '', src: kind, lv: 'INFO', msg: line };
+  }
+}
+
+/** 只读读取文件尾部窗口；before 为上一批的起始字节偏移（用于「加载更早」）。 */
+async function readLogWindow(file, want, before) {
+  const fh = await open(file, 'r');
+  try {
+    const size = (await fh.stat()).size;
+    const end = before == null ? size : Math.max(0, Math.min(Number(before) || 0, size));
+    let chunkStart = Math.max(0, end - LOG_CHUNK);
+    let text = '';
+    for (let round = 0; round < 6; round++) {
+      const len = end - chunkStart;
+      const buf = Buffer.alloc(len);
+      const got = await fh.read(buf, 0, len, chunkStart);
+      text = buf.subarray(0, got.bytesRead).toString('utf8');
+      if (text.split('\n').filter((l) => l.trim()).length >= want + 1 || chunkStart === 0) break;
+      chunkStart = Math.max(0, chunkStart - LOG_CHUNK * 4);
+    }
+    // 切片保留 byte 偏移，便于「加载更早」精确回退
+    const slices = [];
+    let cursor = 0;
+    for (const raw of text.split('\n')) {
+      const len = Buffer.byteLength(raw, 'utf8');
+      if (raw.trim()) slices.push({ line: raw, offset: chunkStart + cursor });
+      cursor += len + 1;
+    }
+    // 窗口起点不是文件头时，首行可能被截断，丢弃
+    if (chunkStart > 0 && slices.length) slices.shift();
+    const kept = slices.slice(-want);
+    const more = kept.length > 0 && kept[0].offset > 0;
+    return { size, start: kept.length ? kept[0].offset : end, end, rows: kept.map((r) => r.line), more };
+  } finally {
+    await fh.close();
+  }
+}
+
+/** 文案模板校验：超长直接拒绝，避免推送时才发现被平台截断。 */
+function validateTemplates(tpl, { titleKeys = [], bodyKeys = [], titleMax = 12, bodyMax = 75 } = {}) {
+  if (!tpl || typeof tpl !== 'object') return null;
+  for (const k of titleKeys) {
+    const v = tpl[k];
+    if (typeof v === 'string' && Array.from(v).length > titleMax) {
+      return `${k} 超过 ${titleMax} 字（当前 ${Array.from(v).length} 字），京办标题会整条被拒绝`;
+    }
+  }
+  for (const k of bodyKeys) {
+    const v = tpl[k];
+    if (typeof v === 'string' && Array.from(v).length > bodyMax) {
+      return `${k} 超过 ${bodyMax} 字（当前 ${Array.from(v).length} 字），正文会超限`;
+    }
+  }
+  return null;
 }
 
 function localISO(d = new Date()) {
@@ -219,7 +326,14 @@ const server = http.createServer(async (req, res) => {
     // ── 引擎身份（插件用它确认 8787 上跑的是自己的内嵌引擎，而不是旧的独立服务）──
     if (url === '/__identity' && method === 'GET') {
       const pkg = await readJSON(path.join(HERE, 'package.json'));
-      return json(200, { engine: 'llm-probe-engine', dataDir: DATA, pid: process.pid, version: pkg?.version ?? null });
+      const pluginPkg = await readJSON(path.join(HERE, '..', 'package.json'));
+      return json(200, {
+        engine: 'llm-probe-engine',
+        dataDir: DATA,
+        pid: process.pid,
+        version: pkg?.version ?? null,
+        pluginVersion: pluginPkg?.dsh ? (pluginPkg.version ?? null) : null,
+      });
     }
 
     // ── 页面 ──
@@ -231,6 +345,68 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(html);
+    }
+
+    // ── 清空告警状态（「高级」页危险操作）：下一轮会把所有模型当首次失败重新计数 ──
+    if (url === '/api/alert/reset' && method === 'POST') {
+      const p = path.join(OUTDIR, 'alert-state.json');
+      const had = existsSync(p);
+      try {
+        if (had) await unlink(p);
+      } catch (e) {
+        return json(500, { error: `删除失败：${e.message}` });
+      }
+      return json(200, { ok: true, removed: had });
+    }
+
+    // ── 运行日志（看板「运行日志」页）：只读窗口读取，不触碰巡检与推送 ──
+    if (url === '/api/logs' && method === 'GET') {
+      const q = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams;
+      const source = String(q.get('source') || 'engine');
+      if (!LOG_SOURCES[source]) {
+        return json(400, { error: `未知日志源：${source}（可选 ${Object.keys(LOG_SOURCES).join(' / ')}）` });
+      }
+      const want = Math.min(Math.max(Number(q.get('lines')) || 200, 1), 1000);
+      const beforeRaw = q.get('before');
+      const before = beforeRaw == null || beforeRaw === '' ? null : Number(beforeRaw);
+      if (before != null && !Number.isFinite(before)) return json(400, { error: 'before 需为字节偏移数字' });
+      const level = String(q.get('level') || '').toUpperCase();
+      const needle = String(q.get('q') || '').trim().toLowerCase();
+
+      const file = LOG_SOURCES[source]();
+      if (!existsSync(file)) {
+        return json(200, { source, file, missing: true, size: 0, start: 0, end: 0, more: false, lines: [] });
+      }
+
+      let win;
+      try {
+        win = await readLogWindow(file, want, before);
+      } catch (e) {
+        return json(500, { error: `读取日志失败：${e.message}` });
+      }
+
+      let parsed = win.rows.map((line) => (source === 'rounds' || source === 'jingban'
+        ? parseJsonlLine(line, source)
+        : parseEngineLine(line)));
+      if (level && level !== 'ALL') parsed = parsed.filter((r) => r.lv === level);
+      if (needle) parsed = parsed.filter((r) => r.msg.toLowerCase().includes(needle) || r.ts.includes(needle));
+      const lines = parsed.slice(-want).map((r) => ({
+        ts: r.ts,
+        src: r.src,
+        lv: r.lv,
+        msg: String(maskSecrets(r.msg)).slice(0, LOG_MAX_LINE),
+      }));
+
+      return json(200, {
+        source,
+        file: path.basename(file),
+        size: win.size,
+        start: win.start,
+        end: win.end,
+        truncated: win.start > 0,
+        more: win.start > 0,
+        lines,
+      });
     }
 
     // ── 最近一轮明细 ──
@@ -739,6 +915,27 @@ const server = http.createServer(async (req, res) => {
             th.recoverTimes = Math.round(r);
           }
           next.alert = { ...a, smtp, threshold: th };
+        }
+        // 文案模板：超长直接拒绝（京办标题 12 / 正文 75 是平台硬上限）
+        const jbTpl = next.jingban?.templates;
+        if (jbTpl) {
+          const err = validateTemplates(jbTpl, {
+            titleKeys: ['alertTitle', 'recoverTitle'],
+            bodyKeys: ['alertBody', 'recoverBody'],
+            titleMax: 12,
+            bodyMax: 2000,
+          });
+          if (err) return json(400, { error: err });
+        }
+        const mailTpl = next.alert?.templates;
+        if (mailTpl) {
+          const err = validateTemplates(mailTpl, { titleKeys: ['subjectAlert', 'subjectRecover'], titleMax: 200 });
+          if (err) return json(400, { error: err });
+          const errBody = validateTemplates(mailTpl, {
+            bodyKeys: ['bodyAlert', 'bodyRecover'],
+            bodyMax: 20000,
+          });
+          if (errBody) return json(400, { error: errBody });
         }
         ov.settings = next;
         await saveOverridesDoc(ov);

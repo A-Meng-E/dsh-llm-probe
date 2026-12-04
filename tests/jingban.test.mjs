@@ -291,12 +291,26 @@ test('网络错误按退避重试，最终成功', async () => {
   assert.equal(createCount, 2);
 });
 
-test('正文超过 75 字直接拒绝', async () => {
+test('正文超过 2000 字直接拒绝', async () => {
   const { fetchImpl } = mockFetch({});
   await assert.rejects(
-    pushNotice(cfg(), { title: 'x', content: '长'.repeat(80), runId: '1' }, { fetchImpl, sleep: noop, log: noop }),
-    (e) => e instanceof JingbanError && e.kind === 'param' && /正文超过/.test(e.message),
+    pushNotice(cfg(), { title: 'x', content: '长'.repeat(2001), runId: '1' }, { fetchImpl, sleep: noop, log: noop }),
+    (e) => e instanceof JingbanError && e.kind === 'param' && /正文超过 2000/.test(e.message),
   );
+});
+
+test('多行 markdown 正文不折叠空格也不追加轮次号', () => {
+  const card = buildCard({
+    kind: 'alert',
+    items: [{ name: 'a', reason: 'b' }],
+    ok: 1,
+    total: 2,
+    runId: '2026-12-04T01-55-14-520Z',
+    templates: { alertTitle: 't', alertBody: '# 标题\n\n- x\n{{models_table}}' },
+  });
+  assert.ok(card.content.includes('\n'), '保留换行');
+  assert.ok(card.content.includes('| a | b |'), '表格行');
+  assert.ok(!card.content.includes('#-14-520Z'), '多行正文不追加轮次号');
 });
 
 test('loadApiKey 从数据目录读取独立 Key 文件', async () => {

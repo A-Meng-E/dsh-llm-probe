@@ -7,7 +7,7 @@
  * 依据《通知开放接口 2026-11-17》：
  *   - 鉴权固定 X-API-Key，缺失/错误 = HTTP 401
  *   - HTTP 200 也可能是失败，必须看响应 body.code：0000 / 4000 / 5000
- *   - 京办标题 ≤12 字、正文 ≤75 个中文字符，content 为纯文本
+ *   - 京办标题 ≤12 字；正文 ≤2000 字，按 markdown 解释
  *   - detailPath 必填，同源相对路径
  *   - 创建不幂等（发送前先 page 查重），send/cancel/withdraw 幂等
  *   - 发送异步：send 返回 SENDING，终态需轮询详情
@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 export const SERVICE_ACCOUNT_ID = '920000000000000012';
 export const NOTICE_PATH = '/api/v1/open/notices';
 export const MAX_TITLE = 12;
-export const MAX_CONTENT = 75;
+export const MAX_CONTENT = 2000;
 export const ALLOWED_CHANNELS = ['IN_SITE', 'JINGBAN', 'BOTH'];
 export const TERMINAL_STATUSES = ['SENT', 'SENT_WITH_FAILURES', 'FAILED', 'WITHDRAWN', 'CANCELED'];
 
@@ -108,18 +108,84 @@ export function normalizeRecipients(spec = {}) {
   };
 }
 
+/** 卡片文案默认模板：未配置 settings.jingban.templates 时使用，输出与旧版逐字一致。 */
+export const DEFAULT_CARD_TEMPLATES = {
+  alertTitle: '大模型接口告警',
+  alertBody: '{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常',
+  recoverTitle: '大模型接口恢复',
+  recoverBody: '已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常',
+};
+
 /**
- * 生成一条京办卡片文案（标题 ≤12、正文 ≤75，轮次号保证可见）。
- * kind: 'alert' | 'recover'
- * items: [{ name, reason }]（reason 可缺省，建议 ≤12 字）
+ * 极简占位替换：{{key}} 用 vars 渲染，未知占位符原样保留（不吞内容、不抛错）。
+ * @param {string} tpl
+ * @param {Record<string, unknown>} vars
  */
-export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId = '' }) {
+export function renderTemplate(tpl, vars = {}) {
+  return String(tpl ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, key) =>
+    (Object.prototype.hasOwnProperty.call(vars, key) && vars[key] != null ? String(vars[key]) : whole));
+}
+
+/**
+ * 生成一条京办卡片文案（标题 ≤12、正文 ≤2000 字，markdown）。
+ * kind: 'alert' | 'recover'
+ * items: [{ name, reason }]（reason 可缺省）
+ * templates: 可选的文案模板（settings.jingban.templates）；不传时沿用内置分支逻辑
+ * extra: { time, threshold, gateway } 供模板使用的补充变量
+ */
+export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId = '', templates = null, extra = null }) {
   const short = (s, n) => fitText(String(s ?? '').replace(/\s+/g, ' ').trim(), n);
   const suffix = runId ? ` #${String(runId).slice(-8)}` : '';
   const budget = MAX_CONTENT - Array.from(suffix).length;
 
-  const list = items.map((it) => ({ name: short(it.name, 12), reason: short(it.reason, 12) }));
+  const list = items.map((it) => ({ name: short(it.name, 40), reason: short(it.reason, 60) }));
+  const isRecover = kind === 'recover';
+  const tplIn = templates && typeof templates === 'object' ? templates : null;
+  const custom = !!(tplIn && (tplIn.alertTitle || tplIn.alertBody || tplIn.recoverTitle || tplIn.recoverBody));
   let head;
+
+  // 配置了模板：按 {{变量}} 渲染（单/多模型差异由模板自己表达）
+  if (custom) {
+    const tpl = { ...DEFAULT_CARD_TEMPLATES, ...tplIn };
+    const names = list.length
+      ? list.map((x) => (x.reason ? `${x.name}(${x.reason})` : x.name)).join('、') + (list.length > 5 ? ' 等' : '')
+      : '—';
+    const table = list.length
+      ? list.map((x) => `| ${x.name} | ${(x.reason || '—').replace(/\|/g, '\\|')} |`).join('\n')
+      : '| — | — |';
+    const bullets = list.length ? list.map((x) => `- ${x.name}：${x.reason || '异常'}`).join('\n') : '- —';
+    const e = extra && typeof extra === 'object' ? extra : {};
+    const vars = {
+      count: list.length,
+      names,
+      ok,
+      total,
+      runId,
+      name: list[0]?.name ?? '',
+      reason: list[0]?.reason ?? '',
+      namesList: bullets,
+      models_table: table,
+      models_list: bullets,
+      models: table,
+      time: e.time ?? '',
+      threshold: e.threshold ?? '',
+      gateway: e.gateway ?? '',
+      okRatio: total ? `${ok}/${total}` : '',
+    };
+    const title = renderTemplate(isRecover ? tpl.recoverTitle : tpl.alertTitle, vars);
+    const rawBody = String(renderTemplate(isRecover ? tpl.recoverBody : tpl.alertBody, vars))
+      .replace(/\r\n/g, '\n')
+      .trim();
+    const multiline = rawBody.includes('\n');
+    const content = multiline
+      ? fitText(rawBody, MAX_CONTENT)
+      : fitText(rawBody.replace(/\s+/g, ' ').trim(), budget) + suffix;
+    return {
+      title: fitText(String(title).replace(/\s+/g, ' ').trim(), MAX_TITLE),
+      content,
+      runId,
+    };
+  }
 
   if (kind === 'recover') {
     const title = '大模型接口恢复';
