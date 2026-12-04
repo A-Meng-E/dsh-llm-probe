@@ -141,7 +141,8 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 | `{{time}}` | 告警时间（本地时间） |
 | `{{threshold}}` | 当前连续失败阈值 |
 | `{{models_table}}` | **逐模型的 markdown 表格行**，形如 `| 模型 | 原因 |`，直接放在表头下即可 |
-| `{{models_list}}` | 逐模型的 markdown 列表项 |
+| `{{models_list}}` | 逐模型的 markdown 列表项（`- 模型：原因`） |
+| `{{models_bullets}}` | 逐模型的无序列表（`- 模型`，只有名称，不带原因） |
 
 邮件正文额外可用：`{{url}}` `{{status}}` `{{error}}` `{{failStreak}}` `{{latencyMs}}` `{{duration}}` `{{models_rows}}`（HTML `<tr>` 行，直接塞进 `<tbody>`）。
 

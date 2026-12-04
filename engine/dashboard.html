@@ -626,7 +626,7 @@
               <div class="tplitem">
                 <div class="lab">告警正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-a">0 / 2000</span></div>
                 <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置文案"></textarea>
-                <div class="vars" data-vars="count,names,name,reason,ok,total,okRatio,runId,time,threshold,gateway,models_table,models_list"></div>
+                <div class="vars" data-vars="count,names,name,reason,ok,total,okRatio,runId,time,threshold,gateway,models_table,models_list,models_bullets"></div>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-r">0 / 12</span></div>
@@ -635,7 +635,7 @@
               <div class="tplitem">
                 <div class="lab">恢复正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-r">0 / 2000</span></div>
                 <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置文案"></textarea>
-                <div class="vars" data-vars="count,names,ok,total,okRatio,runId,time,models_table,models_list"></div>
+                <div class="vars" data-vars="count,names,ok,total,okRatio,runId,time,models_table,models_list,models_bullets"></div>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="btn sm" id="t-jb-sample">填入示例模板</button>
@@ -1684,6 +1684,7 @@ const VAR_DOC = {
   latencyMs:  ['延迟(ms)', '本次请求耗时，单位毫秒。'],
   duration:   ['故障时长', '从首次失败到恢复的持续时间，形如「6 分钟」。'],
   url:        ['端点 URL', '该模型的完整请求地址，便于值班人员直接排查。'],
+  models_bullets: ['无序列表(仅名称)', '展开成「- 模型名」的多行无序列表，不带错误原因；想要「模型：原因」请用 {{models_list}}。'],
   models_rows: ['HTML 表格行', '展开成多行 <tr>（模型/错误两列），塞进模板自带的 table 里即可。'],
 };
 
@@ -1768,6 +1769,7 @@ function tplVars(kind) {
     gateway: 'gateway-01',
     models_table: table,
     models_list: list.map((x) => `- ${x.name}：${x.reason}`).join('\n'),
+    models_bullets: list.map((x) => `- ${x.name}`).join('\n'),
     kind,
   };
 }

@@ -68,3 +68,27 @@ test('buildRecoverMail：配置 subjectRecover 后使用模板', () => {
   const custom = buildRecoverMail({ entry, m, templates: { subjectRecover: '[恢复]{{name}} 恢复，{{latencyMs}}ms' } });
   assert.equal(custom.subject, '[恢复]glm 恢复，812ms');
 });
+
+test('buildCard：models_bullets 只列名称，models_list 带原因', () => {
+  const items = [
+    { name: 'deepseek-v3', reason: 'HTTP 502' },
+    { name: 'glm-4-air', reason: '空响应' },
+    { name: 'qwen3-27b' },
+  ];
+  const tpl = {
+    alertTitle: '模型不可用',
+    alertBody: '### 异常模型\n\n{{models_bullets}}\n\n合计 {{count}} 个',
+    recoverTitle: '模型已恢复',
+    recoverBody: '{{models_list}}',
+  };
+  const card = buildCard({ kind: 'alert', items, ok: 10, total: 13, runId: '2026-12-04T01-55-14-520Z', templates: tpl });
+  assert.match(card.content, /- deepseek-v3$/m);
+  assert.match(card.content, /- glm-4-air$/m);
+  assert.match(card.content, /- qwen3-27b$/m);
+  assert.doesNotMatch(card.content, /- deepseek-v3：/m);
+  assert.match(card.content, /合计 3 个/);
+
+  const recover = buildCard({ kind: 'recover', items, ok: 13, total: 13, runId: 'x', templates: tpl });
+  assert.match(recover.content, /- deepseek-v3：HTTP 502/);
+  assert.match(recover.content, /- qwen3-27b：异常/);
+});

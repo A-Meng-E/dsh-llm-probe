@@ -154,6 +154,7 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       ? list.map((x) => `| ${x.name} | ${(x.reason || '—').replace(/\|/g, '\\|')} |`).join('\n')
       : '| — | — |';
     const bullets = list.length ? list.map((x) => `- ${x.name}：${x.reason || '异常'}`).join('\n') : '- —';
+    const nameBullets = list.length ? list.map((x) => `- ${x.name}`).join('\n') : '- —';
     const e = extra && typeof extra === 'object' ? extra : {};
     const vars = {
       count: list.length,
@@ -166,6 +167,7 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       namesList: bullets,
       models_table: table,
       models_list: bullets,
+      models_bullets: nameBullets,
       models: table,
       time: e.time ?? '',
       threshold: e.threshold ?? '',
