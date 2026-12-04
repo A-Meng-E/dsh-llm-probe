@@ -719,9 +719,9 @@
     <!-- ═════ 模型清单 ═════ -->
     <section class="page" id="pg-models">
       <div class="phead">
-        <div><h1>模型清单</h1><p>按机房子页；机房名称可改（只改显示名，不动数据）</p></div>
+        <div><h1>模型清单</h1><p>勾选即纳入巡检，取消勾选即排除；机房名称可改（只改显示名，不动数据）</p></div>
         <div class="sp"></div>
-        <span class="dim" id="m-selinfo" style="margin-right:8px"></span><button class="btn sm ghost" id="m-selclear" style="display:none;margin-right:8px">取消选择</button><span class="dim" id="m-summary"></span>
+        <span class="dim" id="m-selinfo" style="margin-right:8px"></span><span class="dim" id="m-summary"></span>
       </div>
       <div class="card">
         <div class="logbar">
@@ -734,8 +734,6 @@
             <button class="chip" data-chip="nokey">缺密钥</button>
           </div>
           <div class="sp"></div>
-          <button class="btn sm" id="m-batch-inc">批量纳入</button>
-          <button class="btn sm" id="m-batch-exc">批量排除</button>
           <button class="btn sm primary" id="m-add">＋ 添加模型</button>
         </div>
         <div class="logbar" style="padding-top:10px">
@@ -1032,17 +1030,7 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
-const BUILD = '2026-12-04T17:35:00+08:00';
-S.sel = (() => {
-  try {
-    const raw = sessionStorage.getItem('llmprobe.sel');
-    return new Set(raw ? JSON.parse(raw) : []);
-  } catch { return new Set(); }
-})();
-const persistSel = () => {
-  try { sessionStorage.setItem('llmprobe.sel', JSON.stringify([...S.sel])); } catch { /* ignore */ }
-};
-
+const BUILD = '2026-12-04T17:58:00+08:00';
 /* ══════════ 页面切换 ══════════ */
 const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
 function go(page) {
@@ -1492,7 +1480,6 @@ async function reloadCfg(opt = {}) {
   refreshHead();
 }
 function fillAll() {
-  pruneSel();
   fillProbe(); fillAlert(); fillTpl();
   if (S.page === 'models') renderModels(); else { S.modelsDirty = true; }
   fillKeyRows(); fillAdv(); fillSbfoot();
@@ -2243,13 +2230,6 @@ function modelRows() {
     return true;
   });
 }
-function pruneSel() {
-  const ids = new Set(((S.cfg && S.cfg.entries) || []).map((e) => e.id));
-  let changed = false;
-  for (const id of [...S.sel]) if (!ids.has(id)) { S.sel.delete(id); changed = true; }
-  if (changed) persistSel();
-}
-
 let LAST_CB_TOUCH = 0;
 let RENDER_DEFER = null;
 function renderModels(force) {
@@ -2284,9 +2264,9 @@ function renderModels(force) {
       const badge = !st
         ? '<span class="tag">未测</span>'
         : (st.ok ? `<span class="tag ok">${esc(String(st.status || 200))}</span>` : `<span class="tag bad">${esc(String(st.status || '失败'))}</span>`);
-      const marks = (e._custom ? '<span class="tag">自定义</span>' : '') + (e._edited ? '<span class="tag">已编辑</span>' : '');
-      return `<tr data-mid="${esc(e.id)}">
-        <td><input type="checkbox" class="m-cb" data-mid="${esc(e.id)}"${S.sel.has(e.id) ? ' checked' : ''}></td>
+      const marks = (e._custom ? '<span class="tag">自定义</span>' : '') + (e._edited ? '<span class="tag">已编辑</span>' : '') + (e.effectiveInclude ? '' : '<span class="tag">已排除</span>');
+      return `<tr data-mid="${esc(e.id)}"${e.effectiveInclude ? '' : ' class="mrow-ex"'}>
+        <td><input type="checkbox" class="m-cb" data-mid="${esc(e.id)}"${e.effectiveInclude ? ' checked' : ''} title="${e.effectiveInclude ? '已纳入巡检，取消勾选即排除' : '已排除，勾选即纳入'}"></td>
         <td><div class="mono">${esc(e.name || '')} ${marks}</div>
           <div class="dim" style="font-size:11px">${esc(e.exampleModel && e.exampleModel !== e.name ? e.exampleModel : (e.service || ''))}</div></td>
         <td>${esc(sheetLabel(e.sheet))}</td>
@@ -2296,7 +2276,6 @@ function renderModels(force) {
         <td>${badge}</td>
         <td class="act" style="white-space:nowrap">
           <a href="#" data-mact="edit" data-mid="${esc(e.id)}">编辑</a>
-          <a href="#" data-mact="${e.effectiveInclude ? 'exclude' : 'include'}" data-mid="${esc(e.id)}">${e.effectiveInclude ? '排除' : '纳入'}</a>
           <a href="#" class="del" data-mact="del" data-mid="${esc(e.id)}">删除</a>
         </td></tr>`;
     }).join('')}</tbody></table>`;
@@ -2439,23 +2418,6 @@ async function setInclude(id, include, quiet) {
     toast('操作失败：' + e.message);
   }
 }
-async function batchInclude(include) {
-  const ids = [...S.sel];
-  if (!ids.length) { toast('请先勾选模型'); return; }
-  try {
-    const map = { ...((S.cfg && S.cfg.overrides) || {}) };
-    ids.forEach((id) => { map[id] = include ? 'include' : 'exclude'; });
-    await post('/api/config', { overrides: map });
-    if (S.cfg) {
-      S.cfg.overrides = map;
-      S.cfg.entries.forEach((e) => { if (ids.includes(e.id)) e.effectiveInclude = include; });
-    }
-    renderModels();
-    toast(`${ids.length} 个模型已${include ? '纳入' : '排除'}`);
-  } catch (e) {
-    toast('批量操作失败：' + e.message);
-  }
-}
 async function deleteModel(id) {
   const e = ((S.cfg && S.cfg.entries) || []).find((x) => x.id === id);
   if (!e) return;
@@ -2485,31 +2447,43 @@ $('#m-tabs').addEventListener('click', (e) => {
   S.sheet = b.dataset.msheet;
   renderModels();
 });
-document.addEventListener('change', (e) => {
-  if (e.target && e.target.id === 'm-all') {
-    const on = e.target.checked;
-    document.querySelectorAll('#m-rows .m-cb').forEach((cb) => {
-      cb.checked = on;
-      if (on) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
-    });
-    renderSelCount();
-    return;
-  }
-  const cb = e.target && e.target.closest ? e.target.closest('.m-cb') : null;
-  if (cb) {
-    if (cb.checked) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
-    renderSelCount();
-  }
-});
 $('#m-rows').addEventListener('pointerdown', (e) => {
   if (e.target && e.target.closest && e.target.closest('.m-cb')) LAST_CB_TOUCH = Date.now();
 }, true);
-$('#m-rows').addEventListener('change', (e) => {
+// 勾选框即「是否纳入巡检」：勾上做纳入，去掉做排除
+$('#m-rows').addEventListener('change', async (e) => {
   const cb = e.target && e.target.closest ? e.target.closest('.m-cb') : null;
   if (!cb) return;
   LAST_CB_TOUCH = Date.now();
-  if (cb.checked) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
+  const id = cb.dataset.mid;
+  const on = cb.checked;
+  const row = cb.closest('tr');
+  if (row) row.classList.toggle('mrow-ex', !on);
+  await setInclude(id, on, true);
   renderSelCount();
+  renderModels();   // 守卫会把这批重绘合并到 260ms 后，避免打断连续点击
+});
+// 表头全选框：把当前子页（或筛选结果）整体纳入 / 整体排除
+$('#m-rows').addEventListener('change', async (e) => {
+  if (e.target && e.target.id === 'm-all') {
+    const on = e.target.checked;
+    const ids = $$('#m-rows .m-cb').map((cb) => cb.dataset.mid);
+    if (!ids.length) return;
+    try {
+      const map = { ...((S.cfg && S.cfg.overrides) || {}) };
+      ids.forEach((id) => { map[id] = on ? 'include' : 'exclude'; });
+      await post('/api/config', { overrides: map });
+      if (S.cfg) {
+        S.cfg.overrides = map;
+        S.cfg.entries.forEach((x) => { if (ids.includes(x.id)) x.effectiveInclude = on; });
+      }
+      renderModels(true);
+      toast(`${ids.length} 个模型已${on ? '纳入' : '排除'}`);
+    } catch (err) {
+      toast('批量操作失败：' + err.message);
+      renderModels(true);
+    }
+  }
 });
 $('#m-rows').addEventListener('click', async (e) => {
   const a = e.target.closest('a[data-mact]');
@@ -2518,27 +2492,20 @@ $('#m-rows').addEventListener('click', async (e) => {
   const id = a.dataset.mid;
   const act = a.dataset.mact;
   if (act === 'edit') return openDrawer(id);
-  if (act === 'include') return setInclude(id, true);
-  if (act === 'exclude') return setInclude(id, false);
   if (act === 'del') return deleteModel(id);
 });
 function renderSelCount() {
-  const n = S.sel.size;
-  persistSel();
+  const boxes = $$('#m-rows .m-cb');
+  const on = boxes.filter((b) => b.checked).length;
   const info = $('#m-selinfo');
-  if (info) info.textContent = n ? `已选 ${n} 项` : '';
-  const clearBtn = $('#m-selclear');
-  if (clearBtn) clearBtn.style.display = n ? '' : 'none';
+  if (info) info.textContent = boxes.length ? `本页纳入 ${on} / 共 ${boxes.length}` : '';
   const all = $('#m-all');
   if (all) {
-    const boxes = $$('#m-rows .m-cb');
-    all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
-    all.indeterminate = n > 0 && !all.checked;
+    all.checked = boxes.length > 0 && on === boxes.length;
+    all.indeterminate = on > 0 && on < boxes.length;
+    all.title = '整页纳入 / 整页排除';
   }
 }
-$('#m-selclear').addEventListener('click', () => { S.sel.clear(); renderModels(true); });
-$('#m-batch-inc').addEventListener('click', () => batchInclude(true));
-$('#m-batch-exc').addEventListener('click', () => batchInclude(false));
 $('#m-add').addEventListener('click', openAddDrawer);
 $('#dr-save').addEventListener('click', saveModel);
 $('#dr-reqtype').addEventListener('change', (e) => {

@@ -34,6 +34,8 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 
 想换成自己的模型清单：看板「模型」页支持新增/编辑/导入，也可以直接改数据目录里的 `catalog.json`。
 
+模型清单第一列就是纳入开关：**勾选＝纳入巡检，取消勾选＝排除**（即时写入 `overrides.json`，勾掉的行会变灰并标「已排除」）。表头勾选框是整页纳入/整页排除；不需要额外的「批量纳入/排除」按钮。
+
 ### 音频类模型（multipart）要准备素材
 
 有些模型（比如 `qwen2-audio-7b-instruct`）的探测方式不是纯文本，而是 **multipart 上传一段音频**。这类条目在模型页里要配两样东西：
