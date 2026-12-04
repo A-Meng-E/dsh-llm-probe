@@ -130,25 +130,46 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 | `alert.templates.subjectAlert` / `subjectRecover` | 邮件主题（告警/恢复） | 200 字 |
 | `alert.templates.bodyAlert` / `bodyRecover` | 邮件正文，**HTML**，支持内联样式与表格 | 20000 字 |
 
-京办/统一门户正文可用变量：
+变量在「文案模板」页每张卡底部的**「可用变量」面板**里：按「轮次信息 / 模型列表 / 恢复专用别名 / 单模型」分组，鼠标悬停看含义，**点一下插入到正在编辑的框**。
+
+### 轮次信息（京办 + 邮件通用）
 
 | 变量 | 含义 |
 |---|---|
-| `{{count}}` / `{{names}}` | 本轮异常（或恢复）模型数与名单 |
-| `{{name}}` / `{{reason}}` | 首个模型的名称与原因 |
-| `{{ok}}` / `{{total}}` / `{{okRatio}}` | 正常数、总数、`正常/总数` |
-| `{{runId}}` | 轮次号 |
-| `{{time}}` | 告警时间（本地时间） |
+| `{{scene}}` | 场景：告警模板输出「告警」，恢复模板输出「恢复」 |
+| `{{time}}` | 本轮时间（本地时区 `YYYY-MM-DD HH:mm:ss`） |
+| `{{count}}` | 本轮模型数：告警=失败数，恢复=已恢复数 |
+| `{{total}}` / `{{ok_count}}` / `{{ok_ratio}}` | 参与巡检总数 / 正常数 / `114/117` |
+| `{{run_id}}` | 轮次号（平台按它查重） |
 | `{{threshold}}` | 当前连续失败阈值 |
-| `{{models_table}}` | **逐模型的 markdown 表格行**，形如 `| 模型 | 原因 |`，直接放在表头下即可 |
-| `{{models_list}}` | 逐模型的 markdown 列表项（`- 模型：原因`） |
-| `{{models_bullets}}` | 逐模型的无序列表（`- 模型`，只有名称，不带原因） |
+| `{{gateway}}` | 上游网关地址（可选用） |
 
-邮件正文额外可用：`{{url}}` `{{status}}` `{{error}}` `{{failStreak}}` `{{latencyMs}}` `{{duration}}` `{{models_rows}}`（HTML `<tr>` 行，直接塞进 `<tbody>`）。
+### 模型列表（随场景＝失败模型 / 已恢复模型）
+
+| 变量 | 展开成 |
+|---|---|
+| `{{models_md_bullets}}` | 多行 `- 模型名`（无序列表，只有名称） |
+| `{{models_md_list}}` | 多行 `- 模型名：原因` |
+| `{{models_md_table}}` | 多行 `| 模型 | 原因 |`（写在 markdown 表头下面） |
+| `{{models_inline}}` | 一行 `模型(原因)、模型(原因)` |
+
+恢复模板可写**语义别名**（同值，名字更直白）：`{{recovered_md_bullets}}` `{{recovered_md_list}}` `{{recovered_md_table}}` `{{recovered_inline}}`。
+
+### 单模型（邮件主体；京办取本轮第一个）
+
+| 变量 | 含义 |
+|---|---|
+| `{{model}}` | 当前模型名（**原 `{{name}}` 已弃用**，等值保留） |
+| `{{model_reason}}` | 该模型的简短原因（HTTP 502 / 请求超时 / 空响应） |
+| `{{model_url}}` / `{{model_status}}` / `{{model_error}}` | 端点、状态码、完整错误（≤200 字） |
+| `{{fail_streak}}` / `{{latency_ms}}` / `{{down_minutes}}` | 连续失败次数、延迟毫秒、故障时长（如 `6 分钟`） |
+| `{{models_html_rows}}` | 多行 `<tr>`，塞进邮件模板的 `<table>` 里（仅邮件正文） |
+
+**兼容**：旧名 `{{name}} {{names}} {{reason}} {{ok}} {{okRatio}} {{runId}} {{url}} {{status}} {{error}} {{failStreak}} {{latencyMs}} {{duration}} {{models_table}} {{models_list}} {{models_bullets}} {{models_rows}}` 全部仍然可用（老模板不会失效），但新模板请用上面的新名——`{{name}}` 只代表「当前这一个模型」，要列全部请用列表类变量。
 
 - **留空 = 用内置默认文案**，所以没配置的机器行为与升级前一致；保存时超长直接拒绝（不会等到发送时才被平台截断）。
-- 单行正文仍会走 `fitText()` 兜底并保留 `#runId` 末 8 位；**多行（markdown）正文不再自动追加轮次号**，需要就写 `{{runId}}`。
-- 看板「文案模板」页右侧有 4 个实时预览：统一门户告警/恢复（按 markdown 渲染）、邮件告警/恢复（按 HTML 渲染）。「填入示例模板」可一键载入带表格的 markdown 范例。
+- 单行正文仍会走 `fitText()` 兜底并保留 `#runId` 末 8 位；**多行（markdown）正文不再自动追加轮次号**，需要就写 `{{run_id}}`。
+- 看板「文案模板」页右侧有 4 个实时预览：统一门户告警/恢复（markdown 渲染）、邮件告警/恢复（HTML 渲染）。「填入示例模板」载入的是无序列表版；想要表格版就把 `{{models_md_bullets}}` 换成 `{{models_md_table}}` 并补一行表头。
 
 ### 机房显示名（可选）
 

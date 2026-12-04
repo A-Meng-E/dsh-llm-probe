@@ -156,23 +156,42 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
     const bullets = list.length ? list.map((x) => `- ${x.name}：${x.reason || '异常'}`).join('\n') : '- —';
     const nameBullets = list.length ? list.map((x) => `- ${x.name}`).join('\n') : '- —';
     const e = extra && typeof extra === 'object' ? extra : {};
+    const inline = names;
+    const ratio = total ? `${ok}/${total}` : '';
     const vars = {
+      // ── 推荐写法（新名）──
+      scene: isRecover ? '恢复' : '告警',
       count: list.length,
-      names,
-      ok,
       total,
-      runId,
+      ok_count: ok,
+      ok_ratio: ratio,
+      time: e.time ?? '',
+      run_id: runId,
+      threshold: e.threshold ?? '',
+      gateway: e.gateway ?? '',
+      models_inline: inline,
+      models_md_table: table,
+      models_md_list: bullets,
+      models_md_bullets: nameBullets,
+      model: list[0]?.name ?? '',
+      model_reason: list[0]?.reason ?? '',
+      // 恢复场景语义别名（与上面同值，写恢复模板时更直观）
+      recovered_inline: inline,
+      recovered_md_table: table,
+      recovered_md_list: bullets,
+      recovered_md_bullets: nameBullets,
+      // ── 旧名兼容（勿在新模板里用）──
+      names,
       name: list[0]?.name ?? '',
       reason: list[0]?.reason ?? '',
+      ok,
+      runId,
+      okRatio: ratio,
       namesList: bullets,
       models_table: table,
       models_list: bullets,
       models_bullets: nameBullets,
       models: table,
-      time: e.time ?? '',
-      threshold: e.threshold ?? '',
-      gateway: e.gateway ?? '',
-      okRatio: total ? `${ok}/${total}` : '',
     };
     const title = renderTemplate(isRecover ? tpl.recoverTitle : tpl.alertTitle, vars);
     const rawBody = String(renderTemplate(isRecover ? tpl.recoverBody : tpl.alertBody, vars))

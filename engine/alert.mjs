@@ -45,22 +45,40 @@ function mailVars(entry, m, kind = 'alert') {
   const rows = models
     .map((x) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(x.name)}</td><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6;word-break:break-all">${esc(x.reason)}</td></tr>`)
     .join('');
-  return {
+  const failStreak = m.failStreak ?? 0;
+  const downMin = m.downMinutes != null ? `${m.downMinutes} 分钟` : '';
+  const out = {
+    // ── 推荐写法（新名）──
+    scene: kind === 'recover' ? '恢复' : '告警',
+    time: fmtLocal(entry.at || new Date().toISOString()),
+    model: name,
+    model_url: entry.url || '',
+    model_status: entry.status ?? '',
+    model_error: String(entry.error || '').slice(0, 200),
+    model_reason: errDetail,
+    fail_streak: failStreak,
+    latency_ms: entry.latencyMs ?? '',
+    down_minutes: downMin,
+    models_html_rows: rows,
+    models_md_list: `${name}：${errDetail}`,
+    models_md_bullets: `- ${name}`,
+    // ── 旧名兼容 ──
     name,
     status: entry.status ?? '',
     error: String(entry.error || '').slice(0, 200),
-    failStreak: m.failStreak ?? 0,
+    failStreak,
     latencyMs: entry.latencyMs ?? '',
     url: entry.url || '',
-    time: fmtLocal(entry.at || new Date().toISOString()),
     count: 1,
     ok: '',
     total: '',
     runId: m.runId ?? '',
+    duration: downMin,
     models_rows: rows,
     models_list: `${name}：${errDetail}`,
     kind,
   };
+  return out;
 }
 
 function buildAlertMail({ entry, m, templates = null }) {

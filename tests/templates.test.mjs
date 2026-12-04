@@ -92,3 +92,35 @@ test('buildCard：models_bullets 只列名称，models_list 带原因', () => {
   assert.match(recover.content, /- deepseek-v3：HTTP 502/);
   assert.match(recover.content, /- qwen3-27b：异常/);
 });
+
+test('buildCard：新变量名（models_md_* / recovered_* / scene / ok_ratio）', () => {
+  const items = [{ name: 'a-model', reason: 'HTTP 502' }, { name: 'b-model', reason: '请求超时' }];
+  const tpl = {
+    alertTitle: '告警',
+    alertBody: '{{scene}}｜{{models_md_bullets}}｜{{models_md_list}}｜{{ok_ratio}}',
+    recoverTitle: '恢复',
+    recoverBody: '{{scene}}｜{{recovered_md_bullets}}｜{{recovered_inline}}',
+  };
+  const alert = buildCard({ kind: 'alert', items, ok: 8, total: 10, runId: 'r1', templates: tpl });
+  assert.match(alert.content, /告警｜- a-model\n- b-model｜- a-model：HTTP 502/);
+  assert.match(alert.content, /8\/10/);
+
+  const recover = buildCard({ kind: 'recover', items, ok: 10, total: 10, runId: 'r2', templates: tpl });
+  assert.match(recover.content, /恢复｜- a-model\n- b-model/);
+  assert.match(recover.content, /a-model\(HTTP 502\)、b-model\(请求超时\)/);
+
+  // 旧名与新名等价
+  const legacy = buildCard({ kind: 'alert', items, ok: 8, total: 10, runId: 'r3',
+    templates: { alertTitle: 'T', alertBody: '{{models_bullets}}', recoverTitle: 'R', recoverBody: '' } });
+  assert.match(legacy.content, /- a-model\n- b-model/);
+});
+
+test('buildAlertMail：{{model}} 与 {{down_minutes}} 新变量', () => {
+  const entry = { name: 'm1', service: 'svc-1', url: 'http://x/v1', status: 502, error: 'bad gateway', latencyMs: 88, at: '2026-12-04T05:00:00Z' };
+  const mail = buildAlertMail({ entry, m: { failStreak: 4, downMinutes: 6 }, templates: {
+    subjectAlert: '[告警] {{model}} 挂了',
+    bodyAlert: '<p>{{model}} / {{model_status}} / {{fail_streak}} / {{latency_ms}} / {{down_minutes}}</p>',
+  } });
+  assert.equal(mail.subject, '[告警] svc-1 挂了');
+  assert.match(mail.html, /svc-1 \/ 502 \/ 4 \/ 88 \/ 6 分钟/);
+});

@@ -181,6 +181,16 @@
   .vars b{font-family:var(--mono);font-size:10.5px;font-weight:500;background:#f2f0ff;color:#6d28d9;
     border-radius:5px;padding:1px 6px;cursor:help;transition:background .12s,color .12s}
   .vars b:hover,.vars b:focus{background:#6d28d9;color:#fff;outline:none}
+  .varpanel{margin-top:14px;border:1px solid var(--line);border-radius:9px;background:#fcfcfd;padding:11px 13px}
+  .varpanel .vp-h{display:flex;gap:9px;align-items:baseline;margin-bottom:7px}
+  .varpanel .vp-h b{font-size:12px;color:var(--txt-2)}
+  .varpanel .vp-h span{font-size:11px;color:var(--txt-3)}
+  .vgroup{display:flex;gap:9px;align-items:flex-start;margin-top:7px}
+  .vgroup .gl{flex:0 0 76px;font-size:11px;color:var(--txt-3);padding-top:2px;line-height:1.5}
+  .vgroup .gc{display:flex;flex-wrap:wrap;gap:5px;flex:1}
+  .vgroup .gc b{font-family:var(--mono);font-size:10.5px;font-weight:500;background:#f2f0ff;color:#6d28d9;
+    border-radius:5px;padding:2px 6px;cursor:pointer;transition:background .12s,color .12s}
+  .vgroup .gc b:hover,.vgroup .gc b:focus{background:#6d28d9;color:#fff;outline:none}
   #vartip{position:fixed;z-index:400;max-width:290px;padding:9px 11px;border-radius:9px;
     background:#101828;color:#fff;font-size:11.5px;line-height:1.55;box-shadow:0 10px 28px rgba(16,24,40,.28);
     opacity:0;transform:translateY(3px);pointer-events:none;transition:opacity .13s,transform .13s}
@@ -626,7 +636,6 @@
               <div class="tplitem">
                 <div class="lab">告警正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-a">0 / 2000</span></div>
                 <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置文案"></textarea>
-                <div class="vars" data-vars="count,names,name,reason,ok,total,okRatio,runId,time,threshold,gateway,models_table,models_list,models_bullets"></div>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-r">0 / 12</span></div>
@@ -635,13 +644,13 @@
               <div class="tplitem">
                 <div class="lab">恢复正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-r">0 / 2000</span></div>
                 <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置文案"></textarea>
-                <div class="vars" data-vars="count,names,ok,total,okRatio,runId,time,models_table,models_list,models_bullets"></div>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="btn sm" id="t-jb-sample">填入示例模板</button>
                 <button class="btn sm ghost" id="t-jb-default">恢复默认文案</button>
                 <button class="btn sm ghost" id="t-jb-clear">全部留空</button>
               </div>
+              <div class="varpanel" data-scope="jb"></div>
             </div>
             <div class="tplprev">
               <div class="pvlabel">告警通知 · 预览</div>
@@ -675,27 +684,24 @@
               <div class="tplitem">
                 <div class="lab">告警邮件主题<span class="cnt" id="c-sub-a">0 / 200</span></div>
                 <input type="text" id="t-subj-alert" data-tplmail="subjectAlert" placeholder="留空使用内置主题">
-                <div class="vars" data-vars="name,status,failStreak,error,time"></div>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复邮件主题<span class="cnt" id="c-sub-r">0 / 200</span></div>
                 <input type="text" id="t-subj-recover" data-tplmail="subjectRecover" placeholder="留空使用内置主题">
-                <div class="vars" data-vars="name,status,latencyMs,duration,time"></div>
               </div>
               <div class="tplitem">
                 <div class="lab">告警邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-a">0 / 20000</span></div>
                 <textarea id="t-body-alert" data-tplmail="bodyAlert" rows="9" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/接口地址/检测时间/连续失败次数/错误详情）"></textarea>
-                <div class="vars" data-vars="name,url,status,error,failStreak,latencyMs,duration,time,runId,models_rows,models_list"></div>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-r">0 / 20000</span></div>
                 <textarea id="t-body-recover" data-tplmail="bodyRecover" rows="7" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/恢复时间/故障持续时长/当前响应延迟）"></textarea>
-                <div class="vars" data-vars="name,url,status,latencyMs,duration,time,models_rows"></div>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="btn sm" id="t-mail-sample">载入内置版式（可改）</button>
                 <button class="btn sm ghost" id="t-mail-clear">全部留空</button>
               </div>
+              <div class="varpanel" data-scope="mail"></div>
             </div>
             <div class="tplprev">
               <div class="pvlabel">告警邮件 · 预览</div>
@@ -919,39 +925,36 @@ const SAMPLE_JB_ALERT = `## 告警通知
 
 - **告警时间**：{{time}}
 - **连续失败次数**：{{threshold}} 次
-- **本轮**：{{ok}}/{{total}} 正常
+- **本轮**：{{ok_ratio}} 正常
 
 ---
 
-### 异常模型详情
+### 异常模型
 
-| 异常模型 | 错误详情 |
-| --- | --- |
-{{models_table}}
+{{models_md_bullets}}
 
 ---
 
 > 请相关值班人员尽快排查异常模型，确认上游服务状态及错误码含义，必要时进行流量切换或降级处理。`;
 
-const SAMPLE_JB_RECOVER = `- **恢复时间**：{{time}}
-- **恢复数量**：{{count}} 个
+const SAMPLE_JB_RECOVER = `## 恢复通知
 
-### 恢复明细
+- **恢复时间**：{{time}}
+- **本次恢复**：{{count}} 个模型
+- **当前状态**：{{ok_ratio}} 正常
 
-| 异常模型 | 说明 |
-| --- | --- |
-{{models_table}}
+### 已恢复的模型
 
-- **当前状态**：{{ok}}/{{total}} 正常`;
+{{recovered_md_bullets}}`;
 
 const SAMPLE_MAIL_ALERT = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">
   <div style="background:#dc2626;color:#fff;padding:16px 20px;font-size:18px;font-weight:600">🔴 故障告警</div>
   <div style="padding:16px 20px;font-size:14px;color:#111827">
     <p style="margin:0 0 10px"><b>检测时间</b>：{{time}}</p>
-    <p style="margin:0 0 10px"><b>连续失败次数</b>：{{failStreak}} 次</p>
+    <p style="margin:0 0 10px"><b>连续失败次数</b>：{{fail_streak}} 次</p>
     <table style="width:100%;border-collapse:collapse;font-size:14px">
       <thead><tr><th align="left" style="padding:8px 12px;border-bottom:2px solid #e5e7eb">异常模型</th><th align="left" style="padding:8px 12px;border-bottom:2px solid #e5e7eb">错误详情</th></tr></thead>
-      <tbody>{{models_rows}}</tbody>
+      <tbody>{{models_html_rows}}</tbody>
     </table>
   </div>
   <div style="padding:14px 20px;color:#6b7280;font-size:12px;background:#f9fafb">此邮件由大模型接口巡检自动发送，请勿直接回复。</div>
@@ -961,8 +964,8 @@ const SAMPLE_MAIL_RECOVER = `<div style="font-family:-apple-system,Segoe UI,Robo
   <div style="background:#059669;color:#fff;padding:16px 20px;font-size:18px;font-weight:600">🟢 故障恢复</div>
   <div style="padding:16px 20px;font-size:14px;color:#111827">
     <p style="margin:0 0 10px"><b>恢复时间</b>：{{time}}</p>
-    <p style="margin:0 0 10px"><b>故障持续时长</b>：{{duration}}</p>
-    <p style="margin:0"><b>当前响应延迟</b>：{{latencyMs}} ms</p>
+    <p style="margin:0 0 10px"><b>故障持续时长</b>：{{down_minutes}}</p>
+    <p style="margin:0"><b>当前响应延迟</b>：{{latency_ms}} ms</p>
   </div>
   <div style="padding:14px 20px;color:#6b7280;font-size:12px;background:#f9fafb">接口已恢复正常运行。</div>
 </div>`;
@@ -1663,41 +1666,109 @@ function mdToHtml(src) {
   return out.join('\n') || '<p>—</p>';
 }
 
-/* ── 变量说明 ── */
+/* ── 变量说明与统一变量面板 ── */
 const VAR_DOC = {
-  count:      ['异常模型数', '本轮判定失败（达到载入阈值）的模型数量；恢复模板里是已恢复数量。'],
-  names:      ['异常模型名', '异常模型名称，用「、」连接；超过 5 个时只在末尾加「等」。'],
-  name:       ['单个模型名', '邮件主体与单模型卡片用的模型名，如 deepseek-v3。'],
-  reason:     ['错误摘要', '该模型的简短错误原因，如「HTTP 502」「请求超时」「空响应」。'],
-  ok:         ['正常数', '本轮探测成功（HTTP 2xx）的模型数。'],
-  total:      ['总数', '本轮参与巡检的模型总数。'],
-  okRatio:    ['正常占比', '形如 114/117，即「正常数/总数」。'],
-  runId:      ['轮次 ID', '本轮唯一标识（ISO 时间戳），平台按它查重，避免同轮重复推送。'],
-  time:       ['时间', '本轮时间，本地时区 YYYY-MM-DD HH:mm:ss。'],
-  threshold:  ['告警阈值', '连续失败多少次才告警（看板「告警与通知」里配置）。'],
-  gateway:    ['网关地址', '部分机房模型的上游网关/端点，模板里可选用。'],
-  models_table: ['逐模型表格行', '展开成 markdown 表格行（| 模型 | 错误 |），直接写在表头下面即可，变量会替换成多行。'],
-  models_list:  ['逐模型列表', '展开成若干条「- 模型：原因」，适合挂在标题下的无序列表。'],
-  status:     ['状态码', 'HTTP 状态码或上游错误码，如 200 / 502 / 336100。'],
-  error:      ['错误详情', '完整错误信息（截断到 60 字），常用于邮件里的「错误详情」列。'],
-  failStreak: ['连续失败次数', '该模型至今连续失败的轮数，达到阈值才进入告警名单。'],
-  latencyMs:  ['延迟(ms)', '本次请求耗时，单位毫秒。'],
-  duration:   ['故障时长', '从首次失败到恢复的持续时间，形如「6 分钟」。'],
-  url:        ['端点 URL', '该模型的完整请求地址，便于值班人员直接排查。'],
-  models_bullets: ['无序列表(仅名称)', '展开成「- 模型名」的多行无序列表，不带错误原因；想要「模型：原因」请用 {{models_list}}。'],
-  models_rows: ['HTML 表格行', '展开成多行 <tr>（模型/错误两列），塞进模板自带的 table 里即可。'],
+  /* 轮次 / 聚合 */
+  scene:        ['场景', '当前模板的用途：告警模板输出「告警」，恢复模板输出「恢复」。可用来写一句自适应的话。'],
+  count:        ['模型数', '本轮涉及的模型数量：告警模板里是失败数，恢复模板里是已恢复数。'],
+  total:        ['模型总数', '本轮参与巡检的模型总数。'],
+  ok_count:     ['正常数', '本轮探测成功（HTTP 2xx）的模型数。'],
+  ok_ratio:     ['正常占比', '形如 114/117，即「正常数/总数」。'],
+  time:         ['时间', '本轮时间，本地时区 YYYY-MM-DD HH:mm:ss。'],
+  run_id:       ['轮次 ID', '本轮唯一标识（ISO 时间戳），平台按它查重，避免同轮重复推送。'],
+  threshold:    ['告警阈值', '连续失败多少次才告警（在「告警与通知」里配置）。'],
+  gateway:      ['网关地址', '部分机房模型的上游网关/端点，可选用。'],
+
+  /* 列表类：随场景 = 失败模型（告警）/ 恢复模型（恢复） */
+  models_md_bullets: ['无序列表·仅名称', '展开成多行「- 模型名」，markdown。适合「异常模型」「已恢复模型」这类简短清单。'],
+  models_md_list:    ['无序列表·带原因', '展开成多行「- 模型名：原因」，markdown。告警时能顺带说明错在哪。'],
+  models_md_table:   ['markdown 表格行', '展开成「| 模型 | 原因 |」的多行，写在表头下面即可。'],
+  models_inline:     ['单行拼接', '把模型名拼成一行（用「、」连接，附原因，超过 5 个加「等」）。放标题或一句话里用。'],
+
+  /* 恢复场景语义别名 */
+  recovered_md_bullets: ['已恢复·无序列表', '与「无序列表·仅名称」同值，只是在恢复模板里写这个名字更清楚。'],
+  recovered_md_list:    ['已恢复·带原因', '与「无序列表·带原因」同值。'],
+  recovered_md_table:   ['已恢复·表格行', '与「markdown 表格行」同值。'],
+  recovered_inline:     ['已恢复·单行', '与「单行拼接」同值。'],
+
+  /* 单模型 */
+  model:        ['当前模型', '本封邮件/这张卡片针对的模型名。邮件里就是那一个模型；京办卡片里是本轮第一个失败（或恢复）的模型。想列出全部请用列表类变量。'],
+  model_reason: ['当前模型·原因', '该模型的简短错误原因，如「HTTP 502」「请求超时」「空响应」。'],
+  model_url:    ['模型端点', '该模型的完整请求地址，便于值班人员直接排查。'],
+  model_status: ['模型状态码', 'HTTP 状态码或上游错误码，如 200 / 502 / 336100。'],
+  model_error:  ['模型错误详情', '完整错误信息（截断到 200 字），常用于「错误详情」列。'],
+  fail_streak:  ['连续失败次数', '该模型连续失败的轮数，达到阈值才进入告警名单。'],
+  latency_ms:   ['延迟(ms)', '本次请求耗时，单位毫秒。'],
+  down_minutes: ['故障时长', '从首次失败到恢复的持续时间，形如「6 分钟」。'],
+  models_html_rows: ['HTML 表格行', '展开成多行 <tr>（模型/错误两列），塞进模板自带的 table 里。仅邮件正文用。'],
+
+  /* 已弃用（仍可用） */
+  name:      ['已弃用 → 用 {{model}}', '旧名，等值于「当前模型」。为兼容老模板保留，新模板请写 {{model}}。'],
+  names:     ['已弃用 → 用 {{models_inline}}', '旧名，等值于「单行拼接」。'],
+  reason:    ['已弃用 → 用 {{model_reason}}', '旧名。'],
+  ok:        ['已弃用 → 用 {{ok_count}}', '旧名，等值于正常数。'],
+  okRatio:   ['已弃用 → 用 {{ok_ratio}}', '旧名。'],
+  runId:     ['已弃用 → 用 {{run_id}}', '旧名。'],
+  models_table:    ['已弃用 → 用 {{models_md_table}}', '旧名。'],
+  models_list:     ['已弃用 → 用 {{models_md_list}}', '旧名。'],
+  models_bullets:  ['已弃用 → 用 {{models_md_bullets}}', '旧名。'],
+  models_rows:     ['已弃用 → 用 {{models_html_rows}}', '旧名。'],
+  url:       ['已弃用 → 用 {{model_url}}', '旧名。'],
+  status:    ['已弃用 → 用 {{model_status}}', '旧名。'],
+  error:     ['已弃用 → 用 {{model_error}}', '旧名。'],
+  failStreak:['已弃用 → 用 {{fail_streak}}', '旧名。'],
+  latencyMs: ['已弃用 → 用 {{latency_ms}}', '旧名。'],
+  duration:  ['已弃用 → 用 {{down_minutes}}', '旧名。'],
 };
 
-function renderVarLists() {
-  document.querySelectorAll('[data-vars]').forEach((box) => {
-    const keys = String(box.dataset.vars || '').split(',').map((x) => x.trim()).filter(Boolean);
-    box.innerHTML = '变量：' + keys.map((k) => {
-      const doc = VAR_DOC[k];
-      const tip = doc ? `${doc[0]}：${doc[1]}` : '模板变量';
-      return `<b data-var="${esc(k)}" data-tip="${esc(tip)}" tabindex="0">{{${esc(k)}}}</b>`;
-    }).join('');
+const VAR_GROUPS = {
+  jb: [
+    ['轮次信息', ['scene', 'time', 'count', 'total', 'ok_count', 'ok_ratio', 'run_id', 'threshold']],
+    ['模型列表', ['models_md_bullets', 'models_md_list', 'models_md_table', 'models_inline']],
+    ['恢复专用别名', ['recovered_md_bullets', 'recovered_md_list', 'recovered_md_table', 'recovered_inline']],
+    ['单模型', ['model', 'model_reason', 'gateway']],
+  ],
+  mail: [
+    ['轮次信息', ['scene', 'time', 'run_id']],
+    ['当前模型', ['model', 'model_reason', 'model_url', 'model_status', 'model_error', 'fail_streak', 'latency_ms', 'down_minutes']],
+    ['表格/列表', ['models_html_rows', 'models_md_list', 'models_md_bullets']],
+  ],
+};
+
+const VAR_OLD = new Set(['name', 'names', 'reason', 'ok', 'okRatio', 'runId', 'models_table', 'models_list',
+  'models_bullets', 'models_rows', 'url', 'status', 'error', 'failStreak', 'latencyMs', 'duration']);
+
+function renderVarPanels() {
+  document.querySelectorAll('.varpanel').forEach((panel) => {
+    const scope = panel.dataset.scope === 'mail' ? 'mail' : 'jb';
+    const groups = VAR_GROUPS[scope] || [];
+    panel.innerHTML = `<div class="vp-h">
+        <b>可用变量</b>
+        <span>${scope === 'jb' ? '点一下插入到正在编辑的框；鼠标悬停看含义' : '点一下插入；HTML 正文里的表格行变量要放在表格内'}</span>
+      </div>` + groups.map(([title, keys]) => `<div class="vgroup">
+        <span class="gl">${esc(title)}</span>
+        <span class="gc">${keys.map((k) => {
+          const d = VAR_DOC[k] || ['', ''];
+          return `<b data-var="${esc(k)}" data-tip="${esc(d[0] + '：' + d[1])}" tabindex="0">{{${esc(k)}}}</b>`;
+        }).join('')}</span>
+      </div>`).join('') + `<div class="vgroup"><span class="gl">兼容旧名</span><span class="gc">
+        <span class="dim" style="font-size:11px;line-height:1.6">${[...VAR_OLD].map((k) => `{{${esc(k)}}}`).join('、')} —— 老模板仍可用，但新模板请用上面的名字。</span>
+      </span></div>`;
   });
 }
+
+/* 记住每个卡片最后聚焦的输入框，点变量时插进去 */
+const TPL_FOCUS = { jb: null, mail: null };
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (!t || !t.matches) return;
+  if (!t.matches('textarea, input[type="text"]')) return;
+  const panel = t.closest('.tpledit');
+  const card = t.closest('.card');
+  const scope = card && card.querySelector('.varpanel') ? card.querySelector('.varpanel').dataset.scope : null;
+  if (scope) TPL_FOCUS[scope] = t;
+  else if (panel) { /* 忽略 */ }
+});
 
 /* 悬浮窗：跟随鼠标，自动避让上/下边界 */
 let VTIP = null;
@@ -1743,6 +1814,30 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('focusout', hideVarTip);
 window.addEventListener('scroll', hideVarTip, true);
 
+/* 点变量 → 插入到该卡最后聚焦的输入框（没有就插到第一个正文 textarea） */
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest && e.target.closest('.varpanel [data-var]');
+  if (!chip) return;
+  e.preventDefault();
+  const scope = chip.closest('.varpanel').dataset.scope === 'mail' ? 'mail' : 'jb';
+  let field = TPL_FOCUS[scope];
+  if (!field || !field.isConnected) {
+    const card = chip.closest('.card');
+    field = card ? card.querySelector('textarea') : null;
+  }
+  if (!field) return;
+  const token = `{{${chip.dataset.var}}}`;
+  const v = field.value || '';
+  const a = field.selectionStart ?? v.length;
+  const b = field.selectionEnd ?? v.length;
+  field.value = v.slice(0, a) + token + v.slice(b);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  field.focus();
+  const pos = a + token.length;
+  try { field.setSelectionRange(pos, pos); } catch { /* ignore */ }
+  toast(`已插入 ${token}`, 1200);
+});
+
 function renderTpl(tpl, vars) {
   return String(tpl ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, key) =>
     Object.prototype.hasOwnProperty.call(vars, key) && vars[key] != null ? String(vars[key]) : whole);
@@ -1755,21 +1850,40 @@ function tplVars(kind) {
     { name: 'glm-4-air', reason: '空响应' },
   ];
   const table = list.map((x) => `| ${x.name} | ${x.reason} |`).join('\n');
+  const bullets = list.map((x) => `- ${x.name}`).join('\n');
+  const withReason = list.map((x) => `- ${x.name}：${x.reason}`).join('\n');
+  const inline = list.map((x) => `${x.name}(${x.reason})`).join('、');
   return {
+    // 新名
+    scene: kind === 'recover' ? '恢复' : '告警',
     count: list.length,
-    names: list.map((x) => `${x.name}(${x.reason})`).join('、'),
+    total: 117,
+    ok_count: 114,
+    ok_ratio: '114/117',
+    time: fmtStamp(new Date()),
+    run_id: '2026-12-04T02-15-32-405Z',
+    threshold: 3,
+    gateway: 'gateway-01',
+    models_inline: inline,
+    models_md_bullets: bullets,
+    models_md_list: withReason,
+    models_md_table: table,
+    model: list[0].name,
+    model_reason: list[0].reason,
+    recovered_inline: inline,
+    recovered_md_bullets: bullets,
+    recovered_md_list: withReason,
+    recovered_md_table: table,
+    // 旧名
+    names: inline,
     name: list[0].name,
     reason: list[0].reason,
     ok: 114,
-    total: 117,
     okRatio: '114/117',
     runId: '2026-12-04T02-15-32-405Z',
-    time: fmtStamp(new Date()),
-    threshold: 3,
-    gateway: 'gateway-01',
     models_table: table,
-    models_list: list.map((x) => `- ${x.name}：${x.reason}`).join('\n'),
-    models_bullets: list.map((x) => `- ${x.name}`).join('\n'),
+    models_list: withReason,
+    models_bullets: bullets,
     kind,
   };
 }
@@ -1786,6 +1900,19 @@ function mailVars(kind) {
   ].map(([n, r]) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(n)}</td><td style="padding:8px 12px;border-bottom:1px solid #f3f4f6">${esc(r)}</td></tr>`).join('');
   return {
     ...base,
+    scene: kind === 'recover' ? '恢复' : '告警',
+    model: 'DeepSeek-V4.1-Flash',
+    model_url: 'http://172.26.154.80:8030/v1/chat/completions',
+    model_status: 502,
+    model_error: 'HTTP 502：upstream decode failed',
+    model_reason: 'HTTP 502 上游解码失败',
+    fail_streak: 5,
+    latency_ms: 120,
+    down_minutes: '6 分钟',
+    models_html_rows: rows,
+    models_md_list: 'DeepSeek-V4.1-Flash：HTTP 502；Qwen3.6-27b：请求超时；glm-4-air：空响应',
+    models_md_bullets: '- DeepSeek-V4.1-Flash\n- Qwen3.6-27b\n- glm-4-air',
+    // 旧名
     url: 'http://172.26.154.80:8030/v1/chat/completions',
     status: 502,
     error: 'HTTP 502：upstream decode failed',
@@ -2427,7 +2554,7 @@ async function boot() {
   $('#j-test').addEventListener('click', sendTestNotice);
   $('#j-key-save').addEventListener('click', saveJingbanKey);
   $('#j-refresh').addEventListener('click', refreshJingbanStatus);
-  renderVarLists();
+  renderVarPanels();
   await refreshHead();
   await loadDetail();
   go('home');
