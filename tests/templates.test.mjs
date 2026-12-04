@@ -13,11 +13,11 @@ test('renderTemplate：替换已知变量，未知占位符原样保留', () => 
   assert.equal(renderTemplate('', {}), '');
 });
 
-test('buildCard：未配置模板时与旧行为一致（不传 templates）', () => {
+test('buildCard：未配置模板时走内置默认文案（与邮件同构）', () => {
   const a = buildCard({ kind: 'alert', items: [{ name: 'm1', reason: '超时' }], ok: 9, total: 10, runId: 'r1' });
   const b = buildCard({ kind: 'alert', items: [{ name: 'm1', reason: '超时' }], ok: 9, total: 10, runId: 'r1', templates: null });
   assert.deepEqual(a, b);
-  assert.equal(a.title, '大模型接口告警');
+  assert.equal(a.title, '🔴 故障告警');
 });
 
 test('buildCard：配置模板后按变量渲染，并保留轮次号', () => {

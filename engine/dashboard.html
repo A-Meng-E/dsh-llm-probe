@@ -631,19 +631,19 @@
             <div class="tpledit">
               <div class="tplitem">
                 <div class="lab">告警标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-a">0 / 12</span></div>
-                <input type="text" id="t-jbt-alert" data-tpl="alertTitle" placeholder="留空使用内置标题">
+                <input type="text" id="t-jbt-alert" data-tpl="alertTitle" placeholder="留空使用内置标题（🔴 故障告警 / 🟢 故障恢复）">
               </div>
               <div class="tplitem">
                 <div class="lab">告警正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-a">0 / 2000</span></div>
-                <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置文案"></textarea>
+                <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置正文（默认已是邮件同构的 markdown 结构）"></textarea>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-r">0 / 12</span></div>
-                <input type="text" id="t-jbt-recover" data-tpl="recoverTitle" placeholder="留空使用内置标题">
+                <input type="text" id="t-jbt-recover" data-tpl="recoverTitle" placeholder="留空使用内置标题（🔴 故障告警 / 🟢 故障恢复）">
               </div>
               <div class="tplitem">
                 <div class="lab">恢复正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-r">0 / 2000</span></div>
-                <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置文案"></textarea>
+                <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置正文（默认已是邮件同构的 markdown 结构）"></textarea>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="btn sm" id="t-jb-sample">填入示例模板</button>
@@ -908,10 +908,44 @@ const post = (path, body) => api(path, { method: 'POST', headers: { 'content-typ
 
 /* ══════════ 全局状态 ══════════ */
 const DEFAULT_JB_TPL = {
-  alertTitle: '大模型接口告警',
-  alertBody: '{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常',
-  recoverTitle: '大模型接口恢复',
-  recoverBody: '已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常',
+  alertTitle: '🔴 故障告警',
+  alertBody: [
+    '## 故障告警',
+    '',
+    '- **检测时间**：{{time}}',
+    '- **连续失败次数**：{{threshold}} 次',
+    '',
+    '### 异常模型详情',
+    '',
+    '| 异常模型 | 错误详情 |',
+    '| --- | --- |',
+    '{{models_md_table}}',
+    '',
+    '### 服务状态',
+    '',
+    '- **{{ok_ratio}} 正常**',
+    '',
+    '> 请相关值班人员尽快排查异常模型，确认上游服务状态及错误码含义，必要时进行流量切换或降级处理。',
+  ].join('\n'),
+  recoverTitle: '🟢 故障恢复',
+  recoverBody: [
+    '## 故障恢复',
+    '',
+    '- **恢复时间**：{{time}}',
+    '- **恢复模型数**：{{count}} 个',
+    '- **故障持续时长**：{{down_minutes}}',
+    '- **当前响应延迟**：{{latency_ms}}',
+    '',
+    '### 已恢复的模型',
+    '',
+    '| 模型 | 说明 |',
+    '| --- | --- |',
+    '{{recovered_md_table}}',
+    '',
+    '### 服务状态',
+    '',
+    '- **{{ok_ratio}} 正常**',
+  ].join('\n'),
 };
 const DEFAULT_MAIL_TPL = {
   subjectAlert: '【大模型接口告警】{{name}} 检测异常',
@@ -1870,6 +1904,9 @@ function tplVars(kind) {
     models_md_table: table,
     model: list[0].name,
     model_reason: list[0].reason,
+    down_minutes: '6 分钟',
+    latency_ms: '120 ms',
+    fail_streak: 3,
     recovered_inline: inline,
     recovered_md_bullets: bullets,
     recovered_md_list: withReason,

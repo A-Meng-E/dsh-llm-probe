@@ -74,24 +74,26 @@ test('fitText 按字符截断并补省略号', () => {
   assert.equal(fitText('abc', 0), '');
 });
 
-test('buildCard 单模型告警：标题≤12、正文≤75、保留轮次号', () => {
+test('buildCard 单模型告警：内置模板与邮件同构（markdown 表格 + 服务状态）', () => {
   const c = buildCard({ kind: 'alert', items: [{ name: 'autogen-x0zh', reason: '空后端' }], ok: 68, total: 69, runId: '18342' });
-  assert.equal(c.title, '大模型接口告警');
+  assert.equal(c.title, '🔴 故障告警');
   assert.ok(Array.from(c.title).length <= MAX_TITLE);
   assert.ok(Array.from(c.content).length <= MAX_CONTENT);
-  assert.ok(c.content.endsWith('#18342'));
-  assert.match(c.content, /autogen-x0zh/);
-  assert.match(c.content, /68\/69/);
+  assert.match(c.content, /^## 故障告警/);
+  assert.match(c.content, /\| autogen-x0zh \| 空后端 \|/);
+  assert.match(c.content, /\*\*68\/69 正常\*\*/);
+  // 多行正文不再追加轮次号
+  assert.ok(!c.content.includes('#18342'));
 });
 
-test('buildCard 多模型：3 个以内列明细，超过 3 个用「等」', () => {
+test('buildCard 多模型：逐个进表格，不再「等」省略', () => {
   const items = [
     { name: 'a-model', reason: '超时' },
     { name: 'b-model', reason: '502' },
     { name: 'c-model', reason: '空后端' },
   ];
   const c3 = buildCard({ kind: 'alert', items, ok: 66, total: 69, runId: '1' });
-  assert.match(c3.content, /3 个模型异常/);
+  for (const it of items) assert.ok(c3.content.includes(`| ${it.name} | ${it.reason} |`));
   assert.ok(Array.from(c3.content).length <= MAX_CONTENT);
 
   const c5 = buildCard({
@@ -101,23 +103,34 @@ test('buildCard 多模型：3 个以内列明细，超过 3 个用「等」', ()
     total: 69,
     runId: '2',
   });
-  assert.match(c5.content, /5 个模型异常/);
-  assert.match(c5.content, /等/);
+  assert.ok(c5.content.includes('| e-model | 超时 |'));
+  assert.ok(!c5.content.includes(' 等'));
   assert.ok(Array.from(c5.content).length <= MAX_CONTENT);
 });
 
-test('buildCard 恢复通知', () => {
-  const c = buildCard({ kind: 'recover', items: [{ name: 'a-model' }, { name: 'b-model' }], ok: 69, total: 69, runId: '9' });
-  assert.equal(c.title, '大模型接口恢复');
-  assert.match(c.content, /已恢复 2 个/);
+test('buildCard 恢复通知：列出恢复的模型与故障时长', () => {
+  const c = buildCard({
+    kind: 'recover',
+    items: [{ name: 'a-model' }, { name: 'b-model' }],
+    ok: 69,
+    total: 69,
+    runId: '9',
+    extra: { down_minutes: '6 分钟', latency_ms: 120 },
+  });
+  assert.equal(c.title, '🟢 故障恢复');
+  assert.match(c.content, /^## 故障恢复/);
+  assert.match(c.content, /\*\*恢复模型数\*\*：2 个/);
+  assert.match(c.content, /\*\*故障持续时长\*\*：6 分钟/);
+  assert.match(c.content, /\| a-model \|/);
+  assert.match(c.content, /\| b-model \|/);
   assert.ok(Array.from(c.content).length <= MAX_CONTENT);
 });
 
-test('超长正文不会因模型名过长而突破 75 字', () => {
+test('超长模型名不会突破 2000 字上限', () => {
   const longName = 'very-long-model-name-' + 'x'.repeat(60);
   const c = buildCard({ kind: 'alert', items: [{ name: longName, reason: 'timeout-' + 'y'.repeat(40) }], ok: 1, total: 2, runId: '12345678' });
   assert.ok(Array.from(c.content).length <= MAX_CONTENT);
-  assert.ok(c.content.endsWith('#12345678'));
+  assert.match(c.content, /very-long-model-name-/);
 });
 
 test('validateDetailPath 拒绝外链与穿越', () => {
@@ -156,7 +169,7 @@ test('dryRun 只打日志、不发请求', async () => {
   });
   assert.equal(res.dryRun, true);
   assert.equal(calls.length, 0);
-  assert.ok(logs.some((l) => l.includes('DRY-RUN 标题=大模型接口告警')));
+  assert.ok(logs.some((l) => l.includes('DRY-RUN 标题=🔴 故障告警')));
 });
 
 test('正常流程：查重 → 创建 → 发送，接收人不含 allFlag', async () => {
@@ -350,6 +363,6 @@ test('pushRoundNotices：dryRun 汇总告警与恢复卡片', async () => {
     log: (s) => logs.push(s),
   });
   assert.deepEqual(r, { pushed: 2, failed: 0 });
-  assert.ok(logs.some((s) => /DRY-RUN 标题=大模型接口告警/.test(s)));
-  assert.ok(logs.some((s) => /DRY-RUN 标题=大模型接口恢复/.test(s)));
+  assert.ok(logs.some((s) => /DRY-RUN 标题=🔴 故障告警/.test(s)));
+  assert.ok(logs.some((s) => /DRY-RUN 标题=🟢 故障恢复/.test(s)));
 });

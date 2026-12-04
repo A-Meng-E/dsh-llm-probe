@@ -110,10 +110,44 @@ export function normalizeRecipients(spec = {}) {
 
 /** 卡片文案默认模板：未配置 settings.jingban.templates 时使用，输出与旧版逐字一致。 */
 export const DEFAULT_CARD_TEMPLATES = {
-  alertTitle: '大模型接口告警',
-  alertBody: '{{count}} 个模型异常：{{names}}，{{ok}}/{{total}} 正常',
-  recoverTitle: '大模型接口恢复',
-  recoverBody: '已恢复 {{count}} 个：{{names}}，{{ok}}/{{total}} 正常',
+  alertTitle: '🔴 故障告警',
+  alertBody: [
+    '## 故障告警',
+    '',
+    '- **检测时间**：{{time}}',
+    '- **连续失败次数**：{{threshold}} 次',
+    '',
+    '### 异常模型详情',
+    '',
+    '| 异常模型 | 错误详情 |',
+    '| --- | --- |',
+    '{{models_md_table}}',
+    '',
+    '### 服务状态',
+    '',
+    '- **{{ok_ratio}} 正常**',
+    '',
+    '> 请相关值班人员尽快排查异常模型，确认上游服务状态及错误码含义，必要时进行流量切换或降级处理。',
+  ].join('\n'),
+  recoverTitle: '🟢 故障恢复',
+  recoverBody: [
+    '## 故障恢复',
+    '',
+    '- **恢复时间**：{{time}}',
+    '- **恢复模型数**：{{count}} 个',
+    '- **故障持续时长**：{{down_minutes}}',
+    '- **当前响应延迟**：{{latency_ms}}',
+    '',
+    '### 已恢复的模型',
+    '',
+    '| 模型 | 说明 |',
+    '| --- | --- |',
+    '{{recovered_md_table}}',
+    '',
+    '### 服务状态',
+    '',
+    '- **{{ok_ratio}} 正常**',
+  ].join('\n'),
 };
 
 /**
@@ -141,17 +175,16 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
   const list = items.map((it) => ({ name: short(it.name, 40), reason: short(it.reason, 60) }));
   const isRecover = kind === 'recover';
   const tplIn = templates && typeof templates === 'object' ? templates : null;
-  const custom = !!(tplIn && (tplIn.alertTitle || tplIn.alertBody || tplIn.recoverTitle || tplIn.recoverBody));
   let head;
 
-  // 配置了模板：按 {{变量}} 渲染（单/多模型差异由模板自己表达）
-  if (custom) {
+  // 模板渲染：未配置时用内置默认文案（与邮件告警同构的 markdown 结构）
+  {
     const tpl = { ...DEFAULT_CARD_TEMPLATES, ...tplIn };
     const names = list.length
       ? list.map((x) => (x.reason ? `${x.name}(${x.reason})` : x.name)).join('、') + (list.length > 5 ? ' 等' : '')
       : '—';
     const table = list.length
-      ? list.map((x) => `| ${x.name} | ${(x.reason || '—').replace(/\|/g, '\\|')} |`).join('\n')
+      ? list.map((x) => `| ${x.name} | ${(x.reason || '异常').replace(/\|/g, '\\|')} |`).join('\n')
       : '| — | — |';
     const bullets = list.length ? list.map((x) => `- ${x.name}：${x.reason || '异常'}`).join('\n') : '- —';
     const nameBullets = list.length ? list.map((x) => `- ${x.name}`).join('\n') : '- —';
@@ -175,6 +208,9 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       models_md_bullets: nameBullets,
       model: list[0]?.name ?? '',
       model_reason: list[0]?.reason ?? '',
+      down_minutes: e.down_minutes ?? '—',
+      latency_ms: e.latency_ms == null ? '—' : `${e.latency_ms} ms`,
+      fail_streak: e.fail_streak ?? '',
       // 恢复场景语义别名（与上面同值，写恢复模板时更直观）
       recovered_inline: inline,
       recovered_md_table: table,
@@ -207,31 +243,8 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       runId,
     };
   }
-
-  if (kind === 'recover') {
-    const title = '大模型接口恢复';
-    if (list.length === 1) {
-      head = `${list[0].name} 已恢复，${ok}/${total} 正常`;
-    } else {
-      const names = list.slice(0, 3).map((x) => x.name).join('、');
-      head = `已恢复 ${list.length} 个：${names}${list.length > 3 ? ' 等' : ''}，${ok}/${total} 正常`;
-    }
-    return { title: fitText(title, MAX_TITLE), content: fitText(head, budget) + suffix, runId };
-  }
-
-  const title = '大模型接口告警';
-  if (list.length === 0) {
-    head = `${ok}/${total} 正常`;
-  } else if (list.length === 1) {
-    head = `${list[0].name} 失败${list[0].reason ? '：' + list[0].reason : ''}，${ok}/${total} 正常`;
-  } else if (list.length <= 3) {
-    const pairs = list.map((x) => `${x.name}${x.reason ? '(' + x.reason + ')' : ''}`).join('、');
-    head = `${list.length} 个模型异常：${pairs}，${ok}/${total} 正常`;
-  } else {
-    head = `${list.length} 个模型异常：${list[0].name}(${list[0].reason || '异常'}) 等，${ok}/${total} 正常`;
-  }
-  return { title: fitText(title, MAX_TITLE), content: fitText(head, budget) + suffix, runId };
 }
+
 
 /** 从数据目录的独立文件读取 Key（不读 overrides，避免随配置回显给前端）。 */
 export async function loadApiKey({ dataDir, apiKeyFile = 'jingban.key' } = {}) {

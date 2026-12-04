@@ -158,6 +158,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   }
 
   const failTimes = Math.max(1, Number(cfg.threshold?.failTimes ?? 3));
+  failTimesUsed = failTimes;
   const recoverTimes = Math.max(1, Number(cfg.threshold?.recoverTimes ?? 3));
 
   let state = { models: {} };
@@ -175,6 +176,9 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   let smtpBroken = false;
   const alertNames = [];
   const recoverNames = [];
+  const alertItems = [];
+  const recoverItems = [];
+  let failTimesUsed = 1;
 
   for (const e of entries) {
     const m = models[e.id] || { failStreak: 0, okStreak: 0, alerted: false };
@@ -193,6 +197,11 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
           m.alertedAt = new Date().toISOString();
           alerts++;
           alertNames.push(e.service || e.name);
+          alertItems.push({
+            name: e.service || e.name,
+            reason: String(e.error || '').trim().slice(0, 120) || (e.status ? `HTTP ${e.status}` : '检测失败'),
+            failStreak: m.failStreak,
+          });
           log(`告警邮件已发送: ${e.service || e.name}（连续失败 ${m.failStreak} 次）`);
         } else {
           smtpBroken = true;
@@ -210,6 +219,16 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
           m.firstFailAt = null;
           recovers++;
           recoverNames.push(e.service || e.name);
+          {
+            const start = m.firstFailAt ? Date.parse(m.firstFailAt) : NaN;
+            const mins = Number.isFinite(start) ? Math.max(0, Math.round((Date.now() - start) / 60000)) : null;
+            recoverItems.push({
+              name: e.service || e.name,
+              reason: String(e.error || '').trim().slice(0, 120) || '已恢复',
+              downMinutes: mins,
+              latencyMs: e.latencyMs ?? null,
+            });
+          }
           log(`恢复邮件已发送: ${e.service || e.name}（连续成功 ${m.okStreak} 次）`);
         } else {
           smtpBroken = true;
@@ -225,7 +244,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   } catch (e) {
     log(`告警状态写入失败: ${e.message}`);
   }
-  return { alerts, recovers, alertNames, recoverNames };
+  return { alerts, recovers, alertNames, recoverNames, alertItems, recoverItems, failTimes: failTimesUsed };
 }
 
 /**
@@ -234,10 +253,19 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
  * @param {{jingbanCfg:object, alertNames?:string[], recoverNames?:string[],
  *          ok:number, total:number, runId:string, dataDir?:string, log?:Function}} opts
  */
+/** 京办文案里的「连续失败次数」：优先用告警配置透传的阈值，缺省 3。 */
+function failTimesOf(jingbanCfg) {
+  const n = Number(jingbanCfg?.failTimes ?? jingbanCfg?.threshold?.failTimes);
+  return Number.isFinite(n) && n > 0 ? n : 3;
+}
+
 export async function pushRoundNotices({
   jingbanCfg,
   alertNames = [],
   recoverNames = [],
+  alertItems = [],
+  recoverItems = [],
+  failTimes = null,
   ok = 0,
   total = 0,
   runId = '',
@@ -251,14 +279,27 @@ export async function pushRoundNotices({
   let pushed = 0;
   let failed = 0;
 
-  const send = async (kind, names) => {
+  const send = async (kind, names, items) => {
+    const detail = (items || []).filter((x) => x && x.name);
+    const withReason = detail.length
+      ? detail.slice(0, 10).map((x) => ({ name: x.name, reason: x.reason }))
+      : names.slice(0, 10).map((name) => ({ name }));
+    const downs = detail.map((x) => x.downMinutes).filter((v) => typeof v === 'number');
+    const lats = detail.map((x) => x.latencyMs).filter((v) => typeof v === 'number');
+    const extra = {
+      time: fmtLocal(new Date().toISOString()),
+      threshold: Number(failTimes) > 0 ? Number(failTimes) : failTimesOf(jingbanCfg),
+      down_minutes: downs.length ? `${Math.max(...downs)} 分钟` : '—',
+      latency_ms: lats.length ? Math.round(lats.reduce((a, b) => a + b, 0) / lats.length) : null,
+    };
     const card = buildCard({
       kind,
-      items: names.slice(0, 5).map((name) => ({ name })),
+      items: withReason,
       ok,
       total,
       runId,
       templates: jingbanCfg.templates,
+      extra,
     });
     try {
       const r = await pushNotice(cfg, card, { log });
@@ -272,8 +313,8 @@ export async function pushRoundNotices({
     }
   };
 
-  if (alertNames.length) await send('alert', alertNames);
-  if (recoverNames.length) await send('recover', recoverNames);
+  if (alertNames.length) await send('alert', alertNames, alertItems);
+  if (recoverNames.length) await send('recover', recoverNames, recoverItems);
   return { pushed, failed };
 }
 

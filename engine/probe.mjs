@@ -532,7 +532,7 @@ async function main() {
   log(`输出: ${path.join(OUTDIR, 'probes.jsonl')}  ${statusPath}`);
 
   // 邮件告警（连续失败 N 次告警 / 连续成功 N 次恢复）
-  const noticeNames = { alertNames: [], recoverNames: [] };
+  const noticeNames = { alertNames: [], recoverNames: [], alertItems: [], recoverItems: [], failTimes: 3 };
   if (settingsDoc.alert) {
     try {
       const ar = await runAlerts({
@@ -543,6 +543,9 @@ async function main() {
       });
       noticeNames.alertNames = ar.alertNames ?? [];
       noticeNames.recoverNames = ar.recoverNames ?? [];
+      noticeNames.alertItems = ar.alertItems ?? [];
+      noticeNames.recoverItems = ar.recoverItems ?? [];
+      noticeNames.failTimes = ar.failTimes ?? 3;
       if (ar.alerts || ar.recovers) log(`邮件告警: 告警 ${ar.alerts} 条, 恢复 ${ar.recovers} 条`);
       else if (ar.skipped) log(`邮件告警跳过: ${ar.skipped}`);
     } catch (e) {
@@ -555,6 +558,9 @@ async function main() {
     try {
       const jr = await pushRoundNotices({
         jingbanCfg: settingsDoc.jingban,
+        alertItems: noticeNames.alertItems,
+        recoverItems: noticeNames.recoverItems,
+        failTimes: noticeNames.failTimes,
         ...noticeNames,
         ok: summary.ok,
         total: summary.total,
