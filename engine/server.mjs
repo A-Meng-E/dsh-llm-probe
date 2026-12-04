@@ -11,11 +11,12 @@
  *   POST /api/config       {overrides} | {addModel} | {deleteModel} | {settings}
  */
 import http from 'node:http';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import { sendHtmlMail } from './mailer.mjs';
+import { loadApiKey, maskKey, normalizeConfig, pushNotice, queryPage } from './jingban.mjs';
 
 const argv = process.argv.slice(2);
 const getArg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
@@ -115,6 +116,8 @@ async function saveKeysDoc(doc) {
 // ── 巡检运行状态：读 out/probe.state.json 并校验 pid 存活 ──
 // 同时覆盖看板启动与定时任务启动的巡检（二者都写同一 state 文件）。
 let localProbePid = 0; // 本 server 最近启动的 probe（state 尚未落盘时兜底）
+let localProbeAt = 0;  // 该 probe 的启动时刻，用于给兜底逻辑加时限
+const LAUNCH_GRACE_MS = 120 * 1000; // state 落盘只需毫秒级；2 分钟内没 state 就不该再算“正在启动”
 function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
@@ -130,7 +133,22 @@ async function readProbeState() {
       elapsedMs: st.startedAt ? Date.now() - Date.parse(st.startedAt) : null,
     };
   }
-  // state 未落盘（刚 spawn）或已删除（已完成）：用本 server 启动的 pid 精准判断
+  // state 未落盘（刚 spawn）或已删除（已完成）：用本 server 启动的 pid 精准判断。
+  // 兜底只在启动后的极短窗口内有效：若这一轮已经写出 status（generatedAt 不早于启动时刻），
+  // 或已超过宽限期，或 pid 已不在，就彻底清掉，避免子进程跑完却残留句柄时被永久判为“运行中”。
+  if (localProbePid) {
+    const finishedByStatus = st === null && localProbeAt > 0;
+    let done = false;
+    if (finishedByStatus) {
+      const status = await readJSON(STATUS);
+      const at = status && status.generatedAt ? Date.parse(status.generatedAt) : NaN;
+      done = Number.isFinite(at) && at >= localProbeAt;
+    }
+    if (done || Date.now() - localProbeAt > LAUNCH_GRACE_MS) {
+      localProbePid = 0;
+      localProbeAt = 0;
+    }
+  }
   if (localProbePid && pidAlive(localProbePid)) {
     return { running: true, pid: localProbePid, launching: true };
   }
@@ -158,6 +176,7 @@ function runProbeNow() {
   child.unref();
   const startedAt = new Date().toISOString();
   localProbePid = child.pid;
+  localProbeAt = Date.parse(startedAt);
   // 立即落盘 state，消除“刚启动但状态未写”的重复触发竞态（probe 会用同一 pid 覆盖）
   writeFile(path.join(OUTDIR, 'probe.state.json'),
     JSON.stringify({ pid: child.pid, startedAt, source: 'dashboard' }, null, 2), 'utf8').catch(() => {});
@@ -444,6 +463,105 @@ const server = http.createServer(async (req, res) => {
         html,
       });
       return json(200, r.ok ? { ok: true } : { ok: false, error: r.error });
+    }
+
+    // ── 京办 / 站内信通知：状态 ──
+    if (url === '/api/jingban/status' && method === 'GET') {
+      const ov = await loadOverridesDoc();
+      const cfg = ov.settings?.jingban || {};
+      let key = '';
+      try {
+        key = await loadApiKey({ dataDir: DATA, apiKeyFile: cfg.apiKeyFile || 'jingban.key' });
+      } catch { /* Key 文件缺失时按未配置处理 */ }
+      let notices = [];
+      let error = null;
+      if (key) {
+        try {
+          const eff = normalizeConfig({
+            ...cfg,
+            enable: true,
+            dryRun: true,
+            apiKey: key,
+            dataDir: DATA,
+            recipients: cfg.recipients?.userIds?.length || cfg.recipients?.roleCodes?.length || cfg.recipients?.deptIds?.length
+              ? cfg.recipients
+              : { userIds: ['0'] },
+          });
+          const page = await queryPage(eff, { pageSize: 8 });
+          notices = page.rows.map((r) => ({
+            id: String(r.id),
+            title: r.title,
+            status: r.status,
+            channel: r.channel,
+            receiverCount: r.receiverCount,
+            createTime: r.createTime,
+          }));
+        } catch (e) {
+          error = e.message;
+        }
+      }
+      return json(200, {
+        ok: true,
+        enabled: !!cfg.enable,
+        dryRun: !!cfg.dryRun,
+        channel: cfg.channel || 'IN_SITE',
+        detailPath: cfg.detailPath || '',
+        baseUrl: cfg.baseUrl || 'http://ai.zwfwj.bj.cegn',
+        recipients: cfg.recipients || {},
+        keyPresent: !!key,
+        keyMasked: maskKey(key),
+        notices,
+        error,
+      });
+    }
+
+    // ── 京办 / 站内信通知：发送测试（强制真实发送，忽略 dryRun） ──
+    if (url === '/api/jingban/test' && method === 'POST') {
+      let body = '';
+      for await (const c of req) body += c;
+      let data = null;
+      try { data = JSON.parse(body); } catch { /* ignore */ }
+      const ov = await loadOverridesDoc();
+      const saved = ov.settings?.jingban || {};
+      const cfg = { ...saved, ...(data?.jingban || {}) };
+      let key = '';
+      try {
+        key = await loadApiKey({ dataDir: DATA, apiKeyFile: cfg.apiKeyFile || 'jingban.key' });
+      } catch { /* handled below */ }
+      if (!key) return json(400, { error: '未找到通知 Key，请先把 Key 写入数据目录 jingban.key' });
+      const runId = 'test-' + Date.now().toString(36);
+      const card = { title: '京办通道测试', content: '京办/站内信通道测试，无需处理。', runId };
+      try {
+        const r = await pushNotice(
+          { ...cfg, enable: true, dryRun: false, apiKey: key, dataDir: DATA },
+          card,
+          { log: () => {} },
+        );
+        return json(200, { ok: true, ...r });
+      } catch (e) {
+        return json(200, { ok: false, error: e.message, kind: e.kind || null });
+      }
+    }
+
+    // ── 京办 / 站内信通知：更新 Key（独立文件，不落 overrides） ──
+    if (url === '/api/jingban/key' && method === 'POST') {
+      let body = '';
+      for await (const c of req) body += c;
+      let data = null;
+      try { data = JSON.parse(body); } catch { /* ignore */ }
+      const key = String(data?.apiKey || '').trim();
+      if (!key) return json(400, { error: 'Key 不能为空' });
+      if (key.length < 16 || key.length > 256 || /\s/.test(key)) {
+        return json(400, { error: 'Key 格式不合法（16–256 位，且不能含空白字符）' });
+      }
+      const file = path.join(DATA, 'jingban.key');
+      try {
+        await writeFile(`${file}.tmp`, key, 'utf8');
+        await rename(`${file}.tmp`, file);
+      } catch (e) {
+        return json(500, { error: `写入 Key 失败：${e.message}` });
+      }
+      return json(200, { ok: true, keyMasked: maskKey(key) });
     }
 
     // ── 配置写入 ──

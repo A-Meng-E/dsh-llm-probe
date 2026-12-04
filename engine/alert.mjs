@@ -9,6 +9,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { sendHtmlMail, parseReceivers } from './mailer.mjs';
+import { pushNotice, buildCard } from './jingban.mjs';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -112,6 +113,8 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   let alerts = 0;
   let recovers = 0;
   let smtpBroken = false;
+  const alertNames = [];
+  const recoverNames = [];
 
   for (const e of entries) {
     const m = models[e.id] || { failStreak: 0, okStreak: 0, alerted: false };
@@ -129,6 +132,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
           m.alerted = true;
           m.alertedAt = new Date().toISOString();
           alerts++;
+          alertNames.push(e.service || e.name);
           log(`告警邮件已发送: ${e.service || e.name}（连续失败 ${m.failStreak} 次）`);
         } else {
           smtpBroken = true;
@@ -145,6 +149,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
           m.recoveredAt = new Date().toISOString();
           m.firstFailAt = null;
           recovers++;
+          recoverNames.push(e.service || e.name);
           log(`恢复邮件已发送: ${e.service || e.name}（连续成功 ${m.okStreak} 次）`);
         } else {
           smtpBroken = true;
@@ -160,7 +165,55 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   } catch (e) {
     log(`告警状态写入失败: ${e.message}`);
   }
-  return { alerts, recovers };
+  return { alerts, recovers, alertNames, recoverNames };
+}
+
+/**
+ * 把本轮告警/恢复汇总成京办（或站内信）卡片推送。
+ * 与邮件相互独立：推送失败只记日志，不影响邮件结果。
+ * @param {{jingbanCfg:object, alertNames?:string[], recoverNames?:string[],
+ *          ok:number, total:number, runId:string, dataDir?:string, log?:Function}} opts
+ */
+export async function pushRoundNotices({
+  jingbanCfg,
+  alertNames = [],
+  recoverNames = [],
+  ok = 0,
+  total = 0,
+  runId = '',
+  dataDir = '',
+  log = () => {},
+}) {
+  if (!jingbanCfg || !jingbanCfg.enable) return { pushed: 0, failed: 0, skipped: 'disabled' };
+  if (!alertNames.length && !recoverNames.length) return { pushed: 0, failed: 0, skipped: 'nothing' };
+
+  const cfg = { ...jingbanCfg, dataDir: dataDir || jingbanCfg.dataDir };
+  let pushed = 0;
+  let failed = 0;
+
+  const send = async (kind, names) => {
+    const card = buildCard({
+      kind,
+      items: names.slice(0, 5).map((name) => ({ name })),
+      ok,
+      total,
+      runId,
+    });
+    try {
+      const r = await pushNotice(cfg, card, { log });
+      pushed++;
+      log(`[jingban] ${kind === 'recover' ? '恢复' : '告警'}已推送 ${names.length} 个：${r.noticeId}（${r.status}）`);
+      return r;
+    } catch (e) {
+      failed++;
+      log(`[jingban] ${kind === 'recover' ? '恢复' : '告警'}推送失败：${e.message}`);
+      return null;
+    }
+  };
+
+  if (alertNames.length) await send('alert', alertNames);
+  if (recoverNames.length) await send('recover', recoverNames);
+  return { pushed, failed };
 }
 
 export { buildAlertMail, buildRecoverMail };

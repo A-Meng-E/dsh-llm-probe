@@ -253,6 +253,47 @@ input[type=checkbox]{transform:scale(1.15);cursor:pointer;accent-color:var(--pri
       </div>
     </div>
 
+    <div class="card-box">
+      <div class="sec" style="margin-top:0">京办 / 站内信通知</div>
+      <div class="form-row">
+        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="jb-enable" type="checkbox"> 启用通知推送</label></div>
+        <div class="fg"><label style="display:flex;align-items:center;gap:6px"><input id="jb-dryrun" type="checkbox"> 试运行（只记日志不发送）</label></div>
+        <div class="fg"><label>通道</label>
+          <select id="jb-channel" style="width:130px">
+            <option value="IN_SITE">站内信</option>
+            <option value="JINGBAN">京办卡片</option>
+            <option value="BOTH">两者都发</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="fg" style="flex:1"><label>落地页路由 detailPath</label><input id="jb-detail" placeholder="/portal/notices" style="width:100%"></div>
+        <div class="fg"><label>平台地址</label><input id="jb-base" style="width:230px"></div>
+      </div>
+      <div class="form-row">
+        <div class="fg" style="flex:1"><label>通知 Key（X-API-Key）</label><input id="jb-key" type="password" autocomplete="new-password" style="width:100%" placeholder="留空则不修改；保存后仅显示末四位"></div>
+        <div class="fg" style="align-self:flex-end"><button class="btn ghost" onclick="jbSaveKey()">保存 Key</button></div>
+      </div>
+      <div class="hint" id="jb-key-hint" style="margin:-4px 0 8px"></div>
+      <div class="form-row">
+        <div class="fg" style="flex:1"><label>接收人 userId（逗号分隔）</label><input id="jb-users" style="width:100%" placeholder="477226742056574976"></div>
+      </div>
+      <div class="form-row">
+        <div class="fg" style="flex:1"><label>角色码 roleCodes（逗号分隔，可空）</label><input id="jb-roles" style="width:100%"></div>
+      </div>
+      <div class="form-row">
+        <div class="fg" style="flex:1"><label>部门 deptIds（逗号分隔，可空）</label><input id="jb-depts" style="width:100%"></div>
+      </div>
+      <div class="form-row" style="margin-bottom:0">
+        <button class="btn" onclick="jbSave()">保存通知配置</button>
+        <button class="btn ghost" onclick="jbTest()">发送测试通知</button>
+        <button class="btn ghost" onclick="jbStatus()">刷新状态</button>
+        <span class="hint" id="jb-hint"></span>
+      </div>
+      <div class="sec">最近通知</div>
+      <div id="jb-rows" class="hint">加载中…</div>
+    </div>
+
     <h2>模型清单</h2>
     <div id="cfg-rows"><div class="empty">加载中…</div></div>
   </div>
@@ -464,6 +505,7 @@ async function cfgLoad(){
   const to=(CFG.settings&&CFG.settings.timeoutMs)||15000;
   document.getElementById('cfg-timeout').value=to;
   alertLoad();
+  jbLoad();
   keysReload();
 }
 
@@ -665,6 +707,116 @@ async function alertTest(){
     if(j.ok){ toast('测试邮件已发送，请查收'); hint.textContent='测试邮件已发送'; }
     else { toast('发送失败: '+(j.error||'未知错误')); hint.textContent='发送失败: '+(j.error||''); }
   }catch(e){ toast('请求失败: '+e); hint.textContent='请求失败'; }
+}
+
+/* ══════════ 京办 / 站内信通知（配置页） ══════════ */
+const jbSplit=(v)=>String(v||'').split(',').map(s=>s.trim()).filter(Boolean);
+
+function jbLoad(){
+  const j=(CFG.settings&&CFG.settings.jingban)||{};
+  const rc=j.recipients||{};
+  document.getElementById('jb-enable').checked=!!j.enable;
+  document.getElementById('jb-dryrun').checked=!!j.dryRun;
+  document.getElementById('jb-channel').value=j.channel||'IN_SITE';
+  document.getElementById('jb-detail').value=j.detailPath||'/portal/notices';
+  document.getElementById('jb-base').value=j.baseUrl||'http://ai.zwfwj.bj.cegn';
+  document.getElementById('jb-users').value=(rc.userIds||[]).join(',');
+  document.getElementById('jb-roles').value=(rc.roleCodes||[]).join(',');
+  document.getElementById('jb-depts').value=(rc.deptIds||[]).join(',');
+  document.getElementById('jb-hint').textContent='';
+  jbStatus();
+}
+
+function jbCollect(){
+  return {
+    enable: document.getElementById('jb-enable').checked,
+    dryRun: document.getElementById('jb-dryrun').checked,
+    channel: document.getElementById('jb-channel').value,
+    detailPath: document.getElementById('jb-detail').value.trim(),
+    baseUrl: document.getElementById('jb-base').value.trim(),
+    recipients: {
+      userIds: jbSplit(document.getElementById('jb-users').value),
+      roleCodes: jbSplit(document.getElementById('jb-roles').value),
+      deptIds: jbSplit(document.getElementById('jb-depts').value),
+    },
+    apiKeyFile: 'jingban.key',
+  };
+}
+
+async function jbSave(){
+  const jingban=jbCollect();
+  if(!jingban.detailPath){ toast('请填写 detailPath'); return; }
+  if(!(jingban.recipients.userIds.length||jingban.recipients.roleCodes.length||jingban.recipients.deptIds.length)){
+    toast('请至少配置一个接收人'); return;
+  }
+  try{
+    const r=await fetch('/api/config',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({settings:{jingban}})});
+    const j=await r.json();
+    if(j.ok){ toast('通知配置已保存'); await cfgLoad(); }
+    else toast('保存失败: '+(j.error||'未知错误'));
+  }catch(e){ toast('请求失败: '+e); }
+}
+
+async function jbSaveKey(){
+  const input=document.getElementById('jb-key');
+  const hint=document.getElementById('jb-key-hint');
+  const key=(input.value||'').trim();
+  if(!key){ hint.textContent='请先粘贴新的 Key'; toast('请输入 Key'); return; }
+  hint.textContent='正在保存…';
+  try{
+    const r=await fetch('/api/jingban/key',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({apiKey:key})});
+    const j=await r.json();
+    if(j.ok){
+      input.value='';
+      hint.textContent=`已保存：${j.keyMasked}（写入 jingban.key）`;
+      toast('Key 已保存');
+      jbStatus();
+    }else{
+      hint.textContent='保存失败: '+(j.error||'未知错误');
+    }
+  }catch(e){ hint.textContent='请求失败: '+e; }
+}
+
+async function jbTest(){
+  const hint=document.getElementById('jb-hint');
+  const jingban=jbCollect();
+  hint.textContent='正在发送测试通知…';
+  try{
+    const r=await fetch('/api/jingban/test',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({jingban})});
+    const j=await r.json();
+    if(j.ok){
+      hint.textContent=`已提交：通知 ${j.noticeId}，状态 ${j.status}${j.deduped?'（命中查重）':''}`;
+      toast('测试通知已提交');
+      jbStatus();
+    }else{
+      hint.textContent='发送失败: '+(j.error||'未知错误');
+      toast('发送失败: '+(j.error||''));
+    }
+  }catch(e){ hint.textContent='请求失败: '+e; toast('请求失败'); }
+}
+
+async function jbStatus(){
+  const box=document.getElementById('jb-rows');
+  try{
+    const j=await (await fetch('/api/jingban/status',{cache:'no-store'})).json();
+    const keyLine=j.keyPresent
+      ? `<span style="color:var(--ok,#059669)">Key 已配置 ${esc(j.keyMasked)}</span>`
+      : `<span class="err">Key 未配置（可在上方填写后点「保存 Key」）</span>`;
+    const keyInput=document.getElementById('jb-key');
+    if(keyInput) keyInput.placeholder=j.keyPresent?`当前 ${j.keyMasked}，留空不修改`:'粘贴 X-API-Key 后点「保存 Key」';
+    const keyHint=document.getElementById('jb-key-hint');
+    if(keyHint && !keyHint.textContent) keyHint.textContent=j.keyPresent?`当前已配置 ${j.keyMasked}`:'当前未配置 Key';
+    const head=`<div style="margin-bottom:6px">${keyLine} · 通道 ${esc(j.channel)} · ${j.dryRun?'试运行':'正式发送'}${j.error?' · <span class="err">'+esc(j.error)+'</span>':''}</div>`;
+    const rows=(j.notices||[]).map(n=>`<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)">
+      <span class="dim">${esc(n.createTime||'')}</span>
+      <span>${esc(n.title||'')}</span>
+      <span class="dim">${esc(n.channel||'')}</span>
+      <span style="margin-left:auto">${esc(n.status||'')}</span></div>`).join('');
+    box.innerHTML=head+(rows||'<div class="dim">暂无通知记录</div>');
+  }catch(e){ box.innerHTML=`<div class="err">状态读取失败: ${esc(e)}</div>`; }
 }
 
 /* ══════════ 立即测试（首页） ══════════ */

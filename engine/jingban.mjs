@@ -1,0 +1,466 @@
+/**
+ * jingban.mjs — 京办通知开放接口客户端（零依赖，P1）
+ *
+ * 只负责「通知侧」：文本截断、卡片文案、查重、创建、发送、错误分类、状态查询。
+ * 不参与探测与告警判定；调用方见 alert.mjs（P2 接入）。
+ *
+ * 依据《通知开放接口 2026-11-17》：
+ *   - 鉴权固定 X-API-Key，缺失/错误 = HTTP 401
+ *   - HTTP 200 也可能是失败，必须看响应 body.code：0000 / 4000 / 5000
+ *   - 京办标题 ≤12 字、正文 ≤75 个中文字符，content 为纯文本
+ *   - detailPath 必填，同源相对路径
+ *   - 创建不幂等（发送前先 page 查重），send/cancel/withdraw 幂等
+ *   - 发送异步：send 返回 SENDING，终态需轮询详情
+ */
+
+import { readFile } from 'node:fs/promises';
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export const SERVICE_ACCOUNT_ID = '920000000000000012';
+export const NOTICE_PATH = '/api/v1/open/notices';
+export const MAX_TITLE = 12;
+export const MAX_CONTENT = 75;
+export const ALLOWED_CHANNELS = ['IN_SITE', 'JINGBAN', 'BOTH'];
+export const TERMINAL_STATUSES = ['SENT', 'SENT_WITH_FAILURES', 'FAILED', 'WITHDRAWN', 'CANCELED'];
+
+/** 结构化请求日志：每行一条 JSON，默认 <dataDir>/out/jingban.log，超 5 MB 轮转为 .1。 */
+export const REQUEST_LOG_FILE = 'jingban.log';
+export const REQUEST_LOG_MAX_BYTES = 5 * 1024 * 1024;
+
+function requestLogFile(cfg, deps) {
+  if (deps.requestLog === false) return '';
+  if (deps.requestLogPath) return deps.requestLogPath;
+  if (!cfg.dataDir) return '';
+  return join(cfg.dataDir, 'out', REQUEST_LOG_FILE);
+}
+
+function writeRequestLog(cfg, deps, entry) {
+  const file = requestLogFile(cfg, deps);
+  if (!file) return;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    if (existsSync(file) && statSync(file).size >= REQUEST_LOG_MAX_BYTES) {
+      renameSync(file, `${file}.1`);
+    }
+    appendFileSync(
+      file,
+      `${JSON.stringify({ ts: new Date().toISOString(), keyMasked: maskKey(cfg.apiKey), ...entry })}\n`,
+      'utf8',
+    );
+  } catch {
+    /* 写日志失败不能影响通知投递 */
+  }
+}
+
+/** 业务/传输错误。kind: auth | param | business | network | config */
+export class JingbanError extends Error {
+  constructor(kind, message, extra = {}) {
+    super(message);
+    this.name = 'JingbanError';
+    this.kind = kind;
+    this.httpStatus = extra.httpStatus ?? null;
+    this.code = extra.code ?? null;
+    this.retryable = extra.retryable ?? false;
+    this.body = extra.body ?? null;
+  }
+}
+
+/** 按「字符」截断（不是字节），超长补省略号。 */
+export function fitText(value, max) {
+  const chars = Array.from(String(value ?? ''));
+  if (chars.length <= max) return chars.join('');
+  if (max <= 1) return '…'.slice(0, max);
+  return chars.slice(0, max - 1).join('') + '…';
+}
+
+/** 只显示 Key 末四位，用于日志/看板。 */
+export function maskKey(key) {
+  const s = String(key ?? '');
+  if (!s) return '(未配置)';
+  if (s.length <= 4) return '****';
+  return '****' + s.slice(-4);
+}
+
+/** detailPath 同源相对路径校验，返回 null 表示合法，否则返回原因。 */
+export function validateDetailPath(p) {
+  const s = String(p ?? '');
+  if (!s) return 'detailPath 不能为空';
+  if (s.length > 2048) return 'detailPath 超过 2048 字符';
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return 'detailPath 不能包含 scheme';
+  if (s.startsWith('//')) return 'detailPath 不能以 // 开头（协议相对地址）';
+  if (!s.startsWith('/')) return 'detailPath 必须以 / 开头';
+  if (s.includes('\\')) return 'detailPath 不能包含反斜杠';
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(s)) return 'detailPath 不能包含控制字符';
+  if (s.split('/').includes('..')) return 'detailPath 不能包含 .. 路径段';
+  return null;
+}
+
+/** 归一化接收人；allFlag 一律剔除（开放接口禁止全员广播）。 */
+export function normalizeRecipients(spec = {}) {
+  const arr = (v) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : []);
+  return {
+    roleCodes: arr(spec.roleCodes),
+    deptIds: arr(spec.deptIds),
+    userIds: arr(spec.userIds),
+    allFlag: false,
+  };
+}
+
+/**
+ * 生成一条京办卡片文案（标题 ≤12、正文 ≤75，轮次号保证可见）。
+ * kind: 'alert' | 'recover'
+ * items: [{ name, reason }]（reason 可缺省，建议 ≤12 字）
+ */
+export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId = '' }) {
+  const short = (s, n) => fitText(String(s ?? '').replace(/\s+/g, ' ').trim(), n);
+  const suffix = runId ? ` #${String(runId).slice(-8)}` : '';
+  const budget = MAX_CONTENT - Array.from(suffix).length;
+
+  const list = items.map((it) => ({ name: short(it.name, 12), reason: short(it.reason, 12) }));
+  let head;
+
+  if (kind === 'recover') {
+    const title = '大模型接口恢复';
+    if (list.length === 1) {
+      head = `${list[0].name} 已恢复，${ok}/${total} 正常`;
+    } else {
+      const names = list.slice(0, 3).map((x) => x.name).join('、');
+      head = `已恢复 ${list.length} 个：${names}${list.length > 3 ? ' 等' : ''}，${ok}/${total} 正常`;
+    }
+    return { title: fitText(title, MAX_TITLE), content: fitText(head, budget) + suffix, runId };
+  }
+
+  const title = '大模型接口告警';
+  if (list.length === 0) {
+    head = `${ok}/${total} 正常`;
+  } else if (list.length === 1) {
+    head = `${list[0].name} 失败${list[0].reason ? '：' + list[0].reason : ''}，${ok}/${total} 正常`;
+  } else if (list.length <= 3) {
+    const pairs = list.map((x) => `${x.name}${x.reason ? '(' + x.reason + ')' : ''}`).join('、');
+    head = `${list.length} 个模型异常：${pairs}，${ok}/${total} 正常`;
+  } else {
+    head = `${list.length} 个模型异常：${list[0].name}(${list[0].reason || '异常'}) 等，${ok}/${total} 正常`;
+  }
+  return { title: fitText(title, MAX_TITLE), content: fitText(head, budget) + suffix, runId };
+}
+
+/** 从数据目录的独立文件读取 Key（不读 overrides，避免随配置回显给前端）。 */
+export async function loadApiKey({ dataDir, apiKeyFile = 'jingban.key' } = {}) {
+  if (!dataDir || !apiKeyFile) return '';
+  try {
+    return (await readFile(join(dataDir, apiKeyFile), 'utf8')).trim();
+  } catch {
+    return '';
+  }
+}
+
+/** 校验调用配置，返回归一化后的对象；非法时抛 config 错误。 */
+export function normalizeConfig(raw = {}) {
+  const cfg = {
+    enable: raw.enable !== false,
+    baseUrl: String(raw.baseUrl || 'http://ai.zwfwj.bj.cegn').replace(/\/+$/, ''),
+    apiKey: String(raw.apiKey || ''),
+    apiKeyFile: String(raw.apiKeyFile || 'jingban.key'),
+    dataDir: raw.dataDir || '',
+    channel: String(raw.channel || 'BOTH').toUpperCase(),
+    detailPath: String(raw.detailPath || ''),
+    recipients: normalizeRecipients(raw.recipients),
+    maxRecipients: Number(raw.maxRecipients) > 0 ? Number(raw.maxRecipients) : 50,
+    dryRun: raw.dryRun === true,
+    requestTimeoutMs: Number(raw.requestTimeoutMs) > 0 ? Number(raw.requestTimeoutMs) : 15000,
+    retryDelaysMs: Array.isArray(raw.retryDelaysMs) ? raw.retryDelaysMs : [60_000, 120_000, 240_000],
+  };
+  if (!ALLOWED_CHANNELS.includes(cfg.channel)) {
+    throw new JingbanError('config', `channel 取值不支持：${cfg.channel}（仅 IN_SITE / JINGBAN / BOTH）`);
+  }
+  const dpErr = validateDetailPath(cfg.detailPath);
+  if (dpErr) throw new JingbanError('config', dpErr);
+  const count =
+    cfg.recipients.roleCodes.length + cfg.recipients.deptIds.length + cfg.recipients.userIds.length;
+  if (count === 0) throw new JingbanError('config', '接收人为空：请显式配置 roleCodes / deptIds / userIds');
+  if (count > cfg.maxRecipients) {
+    throw new JingbanError('config', `接收人配置项 ${count} 个，超过上限 ${cfg.maxRecipients}`);
+  }
+  return cfg;
+}
+
+/* ------------------------------ HTTP ------------------------------ */
+
+async function request(cfg, path, { method = 'GET', body, deps = {}, action = '' } = {}) {
+  const fetchImpl = deps.fetchImpl || globalThis.fetch;
+  const url = `${cfg.baseUrl}${NOTICE_PATH}${path}`;
+  const startedAt = Date.now();
+  const done = (entry) =>
+    writeRequestLog(cfg, deps, {
+      action: action || `${method} ${path || '/'}`,
+      method,
+      path: `${NOTICE_PATH}${path}`,
+      durationMs: Date.now() - startedAt,
+      ...(deps.runId ? { runId: String(deps.runId) } : {}),
+      ...entry,
+    });
+
+  const headers = { 'X-API-Key': cfg.apiKey, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(cfg.requestTimeoutMs),
+    });
+  } catch (e) {
+    done({ ok: false, status: null, kind: 'network', message: String(e?.message || e).slice(0, 300) });
+    throw new JingbanError('network', `请求失败：${e?.message || e}`, { retryable: true });
+  }
+
+  let json = null;
+  const text = await res.text().catch(() => '');
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+
+  const fail = (kind, message, extra) => {
+    done({
+      ok: false,
+      status: res.status,
+      kind,
+      code: extra?.code ?? null,
+      message: String(message).slice(0, 300),
+    });
+    return new JingbanError(kind, message, extra);
+  };
+
+  if (res.status === 401) {
+    throw fail('auth', json?.message || 'Invalid API Key（HTTP 401）', {
+      httpStatus: 401,
+      code: json?.code ?? 401,
+      body: json ?? text,
+    });
+  }
+  if (res.status === 400) {
+    throw fail('param', json?.message || '请求参数不合法（HTTP 400）', {
+      httpStatus: 400,
+      code: json?.code ?? 4000,
+      body: json ?? text,
+    });
+  }
+  if (res.status >= 500) {
+    throw fail('network', `平台返回 HTTP ${res.status}`, {
+      httpStatus: res.status,
+      retryable: true,
+      body: json ?? text,
+    });
+  }
+  if (!json) {
+    throw fail('network', `响应不是 JSON（HTTP ${res.status}）`, {
+      httpStatus: res.status,
+      retryable: true,
+    });
+  }
+
+  const code = String(json.code ?? '');
+  if (code === '0000') {
+    done({
+      ok: true,
+      status: res.status,
+      code,
+      ...(json.data?.id ? { noticeId: String(json.data.id) } : {}),
+      ...(json.data?.status ? { noticeStatus: json.data.status } : {}),
+    });
+    return { httpStatus: res.status, json, data: json.data };
+  }
+
+  const msg = String(json.message || '');
+  // 可恢复的业务拒绝：发布端口暂不可用 / 出站事件写入失败（事务已回滚）
+  const retryable = /暂不可用|出站事件写入失败|请稍后重试/.test(msg);
+  throw fail('business', msg || `业务失败 code=${code}`, {
+    httpStatus: res.status,
+    code,
+    retryable,
+    body: json,
+  });
+}
+
+/* --------------------------- 通知操作 --------------------------- */
+
+export async function queryPage(cfg, filter = {}, deps = {}) {
+  const body = {
+    pageNo: filter.pageNo ?? 1,
+    pageSize: Math.min(Math.max(filter.pageSize ?? 20, 1), 100),
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.channel ? { channel: filter.channel } : {}),
+    ...(filter.title ? { title: filter.title } : {}),
+    ...(filter.senderUserId ? { senderUserId: filter.senderUserId } : {}),
+  };
+  const { data } = await request(cfg, '/page', { method: 'POST', body, deps, action: 'page' });
+  return { rows: data?.rows || [], total: data?.total ?? 0 };
+}
+
+/** 按 runId 查重：正文末尾的 #runId 是唯一锚点。返回命中的通知或 null。 */
+export async function findExisting(cfg, { title, runId }, deps = {}) {
+  if (!runId) return null;
+  const anchor = `#${String(runId).slice(-8)}`;
+  const { rows } = await queryPage(
+    cfg,
+    { title, senderUserId: SERVICE_ACCOUNT_ID, pageSize: 50 },
+    deps,
+  );
+  return rows.find((r) => String(r.content || '').includes(anchor)) || null;
+}
+
+export async function createNotice(cfg, { title, content, detailPath, channel, recipients }, deps = {}) {
+  const body = {
+    title,
+    content,
+    detailPath,
+    channel,
+    recipientSpec: normalizeRecipients(recipients),
+  };
+  // 防御：绝不发送 allFlag
+  delete body.recipientSpec.allFlag;
+  const { data } = await request(cfg, '', { method: 'POST', body, deps, action: 'create' });
+  if (!data?.id) throw new JingbanError('business', '创建成功但响应缺少 data.id', { body: data });
+  return data;
+}
+
+/** 立即发送（服务端幂等）。返回 getNotice 的 data。 */
+export async function sendNotice(cfg, id, deps = {}) {
+  const { data } = await request(cfg, `/${encodeURIComponent(id)}/send`, {
+    method: 'POST',
+    deps,
+    action: 'send',
+  });
+  return data ?? null;
+}
+
+export async function getNotice(cfg, id, deps = {}) {
+  const { data } = await request(cfg, `/${encodeURIComponent(id)}`, { deps, action: 'get' });
+  return data;
+}
+
+export async function getRecipients(cfg, id, deps = {}) {
+  const { data } = await request(cfg, `/${encodeURIComponent(id)}/recipients`, {
+    deps,
+    action: 'recipients',
+  });
+  return data || [];
+}
+
+/**
+ * 主入口：查重 → 创建 → 发送。
+ * 返回 { ok, noticeId, deduped, status, dryRun? }
+ */
+export async function pushNotice(rawCfg, card, deps = {}) {
+  const log = deps.log || (() => {});
+  const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const cfg = normalizeConfig(rawCfg);
+
+  if (!cfg.enable) {
+    log('[jingban] 通道未启用，跳过');
+    return { ok: false, skipped: true };
+  }
+
+  const title = fitText(card?.title, MAX_TITLE);
+  const content = String(card?.content ?? '');
+  if (Array.from(content).length > MAX_CONTENT) {
+    throw new JingbanError('param', `正文超过 ${MAX_CONTENT} 字符（实际 ${Array.from(content).length}）`);
+  }
+  const runId = String(card?.runId || '');
+  const opDeps = runId ? { ...deps, runId } : deps;
+
+  if (cfg.dryRun) {
+    log(`[jingban] DRY-RUN 标题=${title} 正文=${content}`);
+    log(
+      `[jingban] DRY-RUN 渠道=${cfg.channel} detailPath=${cfg.detailPath} 接收人=${JSON.stringify(cfg.recipients)}`,
+    );
+    writeRequestLog(cfg, deps, {
+      action: 'dry-run',
+      method: '-',
+      path: NOTICE_PATH,
+      ok: true,
+      status: 'DRY_RUN',
+      durationMs: 0,
+      ...(runId ? { runId } : {}),
+    });
+    return { ok: true, dryRun: true, noticeId: null, status: 'DRY_RUN' };
+  }
+
+  if (!cfg.apiKey) cfg.apiKey = await loadApiKey(cfg);
+  if (!cfg.apiKey) {
+    throw new JingbanError('auth', `未配置通知 Key（期望文件：${cfg.apiKeyFile}）`);
+  }
+  log(`[jingban] 使用 Key ${maskKey(cfg.apiKey)}，目标 ${cfg.baseUrl}`);
+
+  // 1) 查重（创建不幂等）
+  let existing = null;
+  try {
+    existing = await findExisting(cfg, { title, runId }, opDeps);
+  } catch (e) {
+    if (e instanceof JingbanError && e.kind === 'auth') throw e;
+    log(`[jingban] 查重失败（继续创建）：${e.message}`);
+  }
+
+  if (existing) {
+    log(`[jingban] 命中已有通知 ${existing.id}（状态 ${existing.status}），不再重复创建`);
+    let status = existing.status;
+    if (status === 'DRAFT' || status === 'SCHEDULED') {
+      const sent = await sendNotice(cfg, existing.id, opDeps);
+      status = sent?.status || 'SENDING';
+    }
+    return { ok: true, noticeId: String(existing.id), deduped: true, status };
+  }
+
+  // 2) 创建（网络类失败时先回查，避免重复草稿）
+  let notice = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= cfg.retryDelaysMs.length; attempt++) {
+    try {
+      notice = await createNotice(
+        cfg,
+        { title, content, detailPath: cfg.detailPath, channel: cfg.channel, recipients: cfg.recipients },
+        opDeps,
+      );
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (!(e instanceof JingbanError) || !e.retryable) throw e;
+      log(`[jingban] 创建失败（第 ${attempt + 1} 次）：${e.message}`);
+      if (attempt < cfg.retryDelaysMs.length) {
+        await sleep(cfg.retryDelaysMs[attempt]);
+        const again = await findExisting(cfg, { title, runId }, opDeps).catch(() => null);
+        if (again) {
+          notice = again;
+          break;
+        }
+      }
+    }
+  }
+  if (!notice) throw lastErr || new JingbanError('business', '创建通知失败');
+
+  log(`[jingban] 已创建通知 ${notice.id}（状态 ${notice.status ?? 'DRAFT'}）`);
+
+  // 3) 发送（幂等）
+  let sent = null;
+  for (let attempt = 0; attempt <= cfg.retryDelaysMs.length; attempt++) {
+    try {
+      sent = await sendNotice(cfg, notice.id, opDeps);
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (!(e instanceof JingbanError) || !e.retryable) throw e;
+      log(`[jingban] 发送失败（第 ${attempt + 1} 次）：${e.message}`);
+      if (attempt < cfg.retryDelaysMs.length) await sleep(cfg.retryDelaysMs[attempt]);
+    }
+  }
+  if (!sent && lastErr) throw lastErr;
+
+  log(`[jingban] 已提交发送 ${notice.id}，状态 ${sent?.status ?? 'SENDING'}`);
+  return { ok: true, noticeId: String(notice.id), deduped: false, status: sent?.status || 'SENDING' };
+}

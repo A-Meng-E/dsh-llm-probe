@@ -58,8 +58,9 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 ~/.dsh/llm-probe/
 ├── catalog.json        模型清单（模板：1 个 sheet + 2 个模型）
 ├── keys.json           各子表的 API Key
-├── overrides.json      纳入/排除规则、自定义模型、告警配置、外观偏好
-├── out/                巡检结果（status.json / rounds.jsonl / probes.jsonl / probe.log）
+├── overrides.json      纳入/排除规则、自定义模型、告警配置、京办推送配置、外观偏好
+├── jingban.key         京办通知 Key（与 overrides.json 二选一，文件优先）
+├── out/                巡检结果（status.json / rounds.jsonl / probes.jsonl / probe.log / jingban.log）
 └── media/              你上传的音频等测试素材
 ```
 
@@ -87,6 +88,32 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 > 端口被别的程序占用时，`autoStart` 也拉不起来：面板会显示「巡检服务未连接」并提供重试。改 `port` 后记得同步 `config.port`。
 >
 > 想沿用旧的一套巡检数据：把旧目录里的 `catalog.json` / `keys.json` / `overrides.json` 和 `out/`、`media/` 复制进数据目录即可（本插件 1.1.0 就是这么迁移的）。
+
+### 京办 / 站内信推送（可选）
+
+看板「设置」页最下面的「京办 / 站内信通知」卡片负责配置，保存后写入 `overrides.json` 的 `settings.jingban`：
+
+```json
+{
+  "enable": true,
+  "dryRun": false,
+  "channel": "BOTH",
+  "baseUrl": "http://ai.zwfwj.bj.cegn",
+  "detailPath": "/portal/notices",
+  "apiKeyFile": "jingban.key",
+  "recipients": { "userIds": [], "roleCodes": [], "deptIds": [], "maxRecipients": 50 },
+  "retryDelaysMs": [60000, 120000, 240000]
+}
+```
+
+- `channel` 只接受三个值：`IN_SITE`（站内信）、`JINGBAN`（京办卡片）、`BOTH`（两者都发）。
+- 通知 Key 的优先级：`settings.jingban.apiKey`（内联，一般不填）→ `apiKeyFile` 指向的文件（默认数据目录下 `jingban.key`）。
+- `detailPath` 必须是站内相对路径（禁止 `//`、`..`、`?`、`#`），用于消息点开后的落地页。
+- 接收人三选一或组合，全空会在发送前报 `config` 错误；超过 `maxRecipients`（默认 50）同样拒绝。
+- 发送结果写 `out/jingban.log`：每行一条 JSON（action / status / apiCode / durationMs / runId），Key 只显示末四位。
+- 触发时机：一轮巡检判定出「连续失败达到阈值」或「连续成功判定恢复」后，由 `alert.mjs` 调用 `pushRoundNotices()`，与邮件告警同批判定、互不影响。
+
+> ⚠️ 推送文案目前是**引擎内硬编码**，看板没有模板配置项：标题固定为「大模型接口告警」/「大模型接口恢复」，正文由失败（或恢复）模型名 + 轮次号拼成，京办限制标题 ≤12 字、正文 ≤75 字，超出会被 `fitText()` 截断。想改文案需改 `engine/jingban.mjs` 的 `buildCard()`。
 
 ## 2. 定时巡检（自动跑）
 

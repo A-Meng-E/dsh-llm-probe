@@ -16,7 +16,7 @@
 import { readFile, writeFile, appendFile, mkdir } from 'node:fs/promises';
 import { existsSync, appendFileSync, unlinkSync, statSync, renameSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { runAlerts } from './alert.mjs';
+import { runAlerts, pushRoundNotices } from './alert.mjs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -532,6 +532,7 @@ async function main() {
   log(`输出: ${path.join(OUTDIR, 'probes.jsonl')}  ${statusPath}`);
 
   // 邮件告警（连续失败 N 次告警 / 连续成功 N 次恢复）
+  const noticeNames = { alertNames: [], recoverNames: [] };
   if (settingsDoc.alert) {
     try {
       const ar = await runAlerts({
@@ -540,6 +541,8 @@ async function main() {
         statePath: path.join(OUTDIR, 'alert-state.json'),
         log,
       });
+      noticeNames.alertNames = ar.alertNames ?? [];
+      noticeNames.recoverNames = ar.recoverNames ?? [];
       if (ar.alerts || ar.recovers) log(`邮件告警: 告警 ${ar.alerts} 条, 恢复 ${ar.recovers} 条`);
       else if (ar.skipped) log(`邮件告警跳过: ${ar.skipped}`);
     } catch (e) {
@@ -547,7 +550,28 @@ async function main() {
     }
   }
 
+  // 京办 / 站内信通道（P2）：与邮件同一套判定结果，独立推送，失败不影响邮件
+  if (settingsDoc.jingban?.enable && (noticeNames.alertNames.length || noticeNames.recoverNames.length)) {
+    try {
+      const jr = await pushRoundNotices({
+        jingbanCfg: settingsDoc.jingban,
+        ...noticeNames,
+        ok: summary.ok,
+        total: summary.total,
+        runId,
+        dataDir: process.env.PROBE_DATA_DIR || path.dirname(path.resolve(OVERRIDES_FILE)),
+        log,
+      });
+      log(`京办通知: 成功 ${jr.pushed} 条, 失败 ${jr.failed} 条`);
+    } catch (e) {
+      log('京办通知处理失败:', e.message);
+    }
+  }
+
   process.exitCode = summary.failed > 0 ? 1 : 0;
+  // 结果已全部落盘，直接退出：告警用的 SMTP/TLS 连接或 keep-alive socket
+  // 偶尔会一直挂在事件循环里，导致进程“跑完但没退出”，被看板误判为仍在巡检。
+  process.exit(process.exitCode);
 }
 
 main().catch((e) => { log('致命错误:', e); process.exit(2); });
