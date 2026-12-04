@@ -159,7 +159,8 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 
 | 变量 | 含义 |
 |---|---|
-| `{{model}}` | 当前模型名（**原 `{{name}}` 已弃用**，等值保留） |
+| `{{model}}` | 当前模型名（服务名，如 `DeepSeek-V4.1-Flash`）——**邮件主题就用它**；原 `{{name}}` 等值保留 |
+| `{{model_id}}` | 清单里的原始模型 ID（如 `deepseek-v4-flash`） |
 | `{{model_reason}}` | 该模型的简短原因（HTTP 502 / 请求超时 / 空响应） |
 | `{{model_url}}` / `{{model_status}}` / `{{model_error}}` | 端点、状态码、完整错误（≤200 字） |
 | `{{fail_streak}}` / `{{latency_ms}}` / `{{down_minutes}}` | 连续失败次数、延迟毫秒、故障时长（如 `6 分钟`） |

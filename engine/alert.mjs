@@ -52,6 +52,7 @@ function mailVars(entry, m, kind = 'alert') {
     scene: kind === 'recover' ? '恢复' : '告警',
     time: fmtLocal(entry.at || new Date().toISOString()),
     model: name,
+    model_id: entry.name || name,
     model_url: entry.url || '',
     model_status: entry.status ?? '',
     model_error: String(entry.error || '').slice(0, 200),
@@ -103,7 +104,7 @@ function buildAlertMail({ entry, m, templates = null }) {
   const tpl = templates && typeof templates === 'object' ? templates : null;
   const vars = mailVars(entry, m, 'alert');
   const subject = renderTemplate(
-    tpl?.subjectAlert || '【大模型接口告警】{{name}} 检测异常',
+    tpl?.subjectAlert || '【大模型接口告警】{{model}} 检测异常',
     { ...vars, error: String(entry.error || '').slice(0, 60) },
   );
   const htmlOut = tpl?.bodyAlert ? renderTemplate(tpl.bodyAlert, vars) : html;
@@ -130,7 +131,7 @@ function buildRecoverMail({ entry, m, templates = null }) {
   const vars = mailVars(entry, m, 'recover');
   vars.duration = mins == null ? '未知' : `${mins} 分钟`;
   const subject = renderTemplate(
-    tpl2?.subjectRecover || '【大模型接口恢复】{{name}} 已恢复正常',
+    tpl2?.subjectRecover || '【大模型接口恢复】{{model}} 已恢复正常',
     vars,
   );
   const htmlOut = tpl2?.bodyRecover ? renderTemplate(tpl2.bodyRecover, vars) : html;

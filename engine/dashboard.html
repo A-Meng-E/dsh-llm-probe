@@ -948,8 +948,8 @@ const DEFAULT_JB_TPL = {
   ].join('\n'),
 };
 const DEFAULT_MAIL_TPL = {
-  subjectAlert: '【大模型接口告警】{{name}} 检测异常',
-  subjectRecover: '【大模型接口恢复】{{name}} 恢复正常',
+  subjectAlert: '【大模型接口告警】{{model}} 检测异常',
+  subjectRecover: '【大模型接口恢复】{{model}} 已恢复正常',
   bodyAlert: '',
   bodyRecover: '',
 };
@@ -1733,6 +1733,8 @@ const VAR_DOC = {
   model_error:  ['模型错误详情', '完整错误信息（截断到 200 字），常用于「错误详情」列。'],
   fail_streak:  ['连续失败次数', '该模型连续失败的轮数，达到阈值才进入告警名单。'],
   latency_ms:   ['延迟(ms)', '本次请求耗时，单位毫秒。'],
+  model: ['模型名称', '取服务名（如 DeepSeek-V4.1-Flash），邮件主题里的就是它；不是模型 ID。'],
+  model_id: ['模型 ID', '清单里的原始模型名（如 deepseek-v4-flash），排障时对照配置用。'],
   down_minutes: ['故障时长', '从首次失败到恢复的持续时间，形如「6 分钟」。'],
   models_html_rows: ['HTML 表格行', '展开成多行 <tr>（模型/错误两列），塞进模板自带的 table 里。仅邮件正文用。'],
 
@@ -1764,7 +1766,7 @@ const VAR_GROUPS = {
   ],
   mail: [
     ['轮次信息', ['scene', 'time', 'run_id']],
-    ['当前模型', ['model', 'model_reason', 'model_url', 'model_status', 'model_error', 'fail_streak', 'latency_ms', 'down_minutes']],
+    ['当前模型', ['model', 'model_id', 'model_reason', 'model_url', 'model_status', 'model_error', 'fail_streak', 'latency_ms', 'down_minutes']],
     ['表格/列表', ['models_html_rows', 'models_md_list', 'models_md_bullets']],
   ],
 };
@@ -1939,6 +1941,7 @@ function mailVars(kind) {
     ...base,
     scene: kind === 'recover' ? '恢复' : '告警',
     model: 'DeepSeek-V4.1-Flash',
+    model_id: 'deepseek-v4-flash',
     model_url: 'http://172.26.154.80:8030/v1/chat/completions',
     model_status: 502,
     model_error: 'HTTP 502：upstream decode failed',
