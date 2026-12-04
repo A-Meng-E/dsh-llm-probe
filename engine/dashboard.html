@@ -2580,9 +2580,16 @@ $('#btn-run').addEventListener('click', runNow);
 /* ══════════ 启动 ══════════ */
 async function boot() {
   try {
-    const id = await api('/__identity');
-    S.advInfo = { dataDir: id.dataDir || '', version: id.pluginVersion || id.version || '', engineVersion: id.version || '', port: location.port || '' };
-  } catch { S.advInfo = { dataDir: '', version: '', engineVersion: '', port: location.port || '' }; }
+    const id = await api('/api/identity');
+    S.advInfo = {
+      dataDir: id.dataDir || '',
+      version: id.pluginVersion || id.version || '',
+      engineVersion: id.version || '',
+      port: id.port || '',
+    };
+  } catch {
+    S.advInfo = { dataDir: '', version: '', engineVersion: '', port: '' };
+  }
   try { S.status = await api('/api/status'); } catch { /* 首轮还没跑过 */ }
   try {
     await reloadCfg();

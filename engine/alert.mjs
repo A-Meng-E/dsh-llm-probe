@@ -159,7 +159,6 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   }
 
   const failTimes = Math.max(1, Number(cfg.threshold?.failTimes ?? 3));
-  failTimesUsed = failTimes;
   const recoverTimes = Math.max(1, Number(cfg.threshold?.recoverTimes ?? 3));
 
   let state = { models: {} };
@@ -179,7 +178,6 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   const recoverNames = [];
   const alertItems = [];
   const recoverItems = [];
-  let failTimesUsed = 1;
 
   for (const e of entries) {
     const m = models[e.id] || { failStreak: 0, okStreak: 0, alerted: false };
@@ -245,7 +243,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   } catch (e) {
     log(`告警状态写入失败: ${e.message}`);
   }
-  return { alerts, recovers, alertNames, recoverNames, alertItems, recoverItems, failTimes: failTimesUsed };
+  return { alerts, recovers, alertNames, recoverNames, alertItems, recoverItems, failTimes };
 }
 
 /**

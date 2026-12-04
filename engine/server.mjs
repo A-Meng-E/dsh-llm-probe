@@ -324,12 +324,13 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ── 引擎身份（插件用它确认 8787 上跑的是自己的内嵌引擎，而不是旧的独立服务）──
-    if (url === '/__identity' && method === 'GET') {
+    if ((url === '/__identity' || url === '/api/identity') && method === 'GET') {
       const pkg = await readJSON(path.join(HERE, 'package.json'));
       const pluginPkg = await readJSON(path.join(HERE, '..', 'package.json'));
       return json(200, {
         engine: 'llm-probe-engine',
         dataDir: DATA,
+        port: PORT,
         pid: process.pid,
         version: pkg?.version ?? null,
         pluginVersion: pluginPkg?.dsh ? (pluginPkg.version ?? null) : null,
