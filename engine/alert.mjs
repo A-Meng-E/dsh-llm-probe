@@ -82,6 +82,10 @@ function mailVars(entry, m, kind = 'alert') {
   return out;
 }
 
+function str(v) {
+  return typeof v === 'string' && v.trim() ? v : '';
+}
+
 function buildAlertMail({ entry, m, templates = null }) {
   const name = entry.service || entry.name;
   const errDetail = entry.status
@@ -103,11 +107,10 @@ function buildAlertMail({ entry, m, templates = null }) {
   });
   const tpl = templates && typeof templates === 'object' ? templates : null;
   const vars = mailVars(entry, m, 'alert');
-  const subject = renderTemplate(
-    tpl?.subjectAlert || '【大模型接口告警】{{model}} 检测异常',
-    { ...vars, error: String(entry.error || '').slice(0, 60) },
-  );
-  const htmlOut = tpl?.bodyAlert ? renderTemplate(tpl.bodyAlert, vars) : html;
+  const subjectTpl = str(tpl?.subjectAlert) || '【大模型接口告警】{{model}} 检测异常';
+  const subject = renderTemplate(subjectTpl, { ...vars, error: String(entry.error || '').slice(0, 60) });
+  const bodyTpl = str(tpl?.bodyAlert);
+  const htmlOut = bodyTpl ? renderTemplate(bodyTpl, vars) || html : html;
   return { subject, html: htmlOut };
 }
 
@@ -130,11 +133,10 @@ function buildRecoverMail({ entry, m, templates = null }) {
   const tpl2 = templates && typeof templates === 'object' ? templates : null;
   const vars = mailVars(entry, m, 'recover');
   vars.duration = mins == null ? '未知' : `${mins} 分钟`;
-  const subject = renderTemplate(
-    tpl2?.subjectRecover || '【大模型接口恢复】{{model}} 已恢复正常',
-    vars,
-  );
-  const htmlOut = tpl2?.bodyRecover ? renderTemplate(tpl2.bodyRecover, vars) : html;
+  const subjectTpl = str(tpl2?.subjectRecover) || '【大模型接口恢复】{{model}} 已恢复正常';
+  const subject = renderTemplate(subjectTpl, vars);
+  const bodyTpl = str(tpl2?.bodyRecover);
+  const htmlOut = bodyTpl ? renderTemplate(bodyTpl, vars) || html : html;
   return { subject, html: htmlOut };
 }
 

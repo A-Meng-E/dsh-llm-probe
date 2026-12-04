@@ -179,7 +179,17 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
 
   // 模板渲染：未配置时用内置默认文案（与邮件告警同构的 markdown 结构）
   {
-    const tpl = { ...DEFAULT_CARD_TEMPLATES, ...tplIn };
+    // 空字符串/纯空白视作「未配置」，回退内置默认，避免发出只有标题的空卡片
+    const pick = (k) => {
+      const v = tplIn == null ? null : tplIn[k];
+      return typeof v === 'string' && v.trim() ? v : null;
+    };
+    const tpl = {
+      alertTitle: pick('alertTitle') ?? DEFAULT_CARD_TEMPLATES.alertTitle,
+      alertBody: pick('alertBody') ?? DEFAULT_CARD_TEMPLATES.alertBody,
+      recoverTitle: pick('recoverTitle') ?? DEFAULT_CARD_TEMPLATES.recoverTitle,
+      recoverBody: pick('recoverBody') ?? DEFAULT_CARD_TEMPLATES.recoverBody,
+    };
     const names = list.length
       ? list.map((x) => (x.reason ? `${x.name}(${x.reason})` : x.name)).join('、') + (list.length > 5 ? ' 等' : '')
       : '—';
@@ -230,9 +240,14 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       models: table,
     };
     const title = renderTemplate(isRecover ? tpl.recoverTitle : tpl.alertTitle, vars);
-    const rawBody = String(renderTemplate(isRecover ? tpl.recoverBody : tpl.alertBody, vars))
+    let rawBody = String(renderTemplate(isRecover ? tpl.recoverBody : tpl.alertBody, vars))
       .replace(/\r\n/g, '\n')
       .trim();
+    if (!rawBody) {
+      // 模板渲染后为空（例如只写了取不到值的变量）同样回退默认正文
+      const fallback = isRecover ? DEFAULT_CARD_TEMPLATES.recoverBody : DEFAULT_CARD_TEMPLATES.alertBody;
+      rawBody = String(renderTemplate(fallback, vars)).replace(/\r\n/g, '\n').trim();
+    }
     const multiline = rawBody.includes('\n');
     const content = multiline
       ? fitText(rawBody, MAX_CONTENT)
@@ -468,7 +483,12 @@ export async function pushNotice(rawCfg, card, deps = {}) {
   }
 
   const title = fitText(card?.title, MAX_TITLE);
-  const content = String(card?.content ?? '');
+  let content = String(card?.content ?? '');
+  if (!content.trim()) {
+    // 兜底：任何情况下都不发「只有标题」的空卡片
+    log('[jingban] 正文为空，已用兜底文案替代（检查 settings.jingban.templates）');
+    content = String(card?.runId ? `异常模型请查看巡检看板 #${String(card.runId).slice(-8)}` : '异常模型请查看巡检看板');
+  }
   if (Array.from(content).length > MAX_CONTENT) {
     throw new JingbanError('param', `正文超过 ${MAX_CONTENT} 字符（实际 ${Array.from(content).length}）`);
   }

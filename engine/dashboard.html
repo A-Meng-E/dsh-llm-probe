@@ -2097,6 +2097,19 @@ function validateDraft() {
   }
   return '';
 }
+// 空字符串模板等于「未配置」，落盘前剔除，避免发出只有标题的空卡片
+function pruneTemplates(draft) {
+  const out = JSON.parse(JSON.stringify(draft || {}));
+  for (const key of ['alert', 'jingban']) {
+    const t = out[key] && out[key].templates;
+    if (!t || typeof t !== 'object') continue;
+    for (const [k, v] of Object.entries(t)) {
+      if (typeof v === 'string' && !v.trim()) delete t[k];
+    }
+  }
+  return out;
+}
+
 async function saveDraft() {
   const err = validateDraft();
   if (err) { toast(err); return; }
@@ -2104,7 +2117,7 @@ async function saveDraft() {
   if (btn) btn.disabled = true;
   try {
     syncContacts();
-    await post('/api/config', { settings: S.draft });
+    await post('/api/config', { settings: pruneTemplates(S.draft) });
     clearDirty();
     await reloadCfg({ noStore: true });
     toast('已保存，探测类设置从下一轮生效');
