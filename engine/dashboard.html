@@ -720,7 +720,7 @@
       <div class="phead">
         <div><h1>模型清单</h1><p>按机房子页；机房名称可改（只改显示名，不动数据）</p></div>
         <div class="sp"></div>
-        <span class="dim" id="m-summary"></span>
+        <span class="dim" id="m-selinfo" style="margin-right:8px"></span><button class="btn sm ghost" id="m-selclear" style="display:none;margin-right:8px">取消选择</button><span class="dim" id="m-summary"></span>
       </div>
       <div class="card">
         <div class="logbar">
@@ -768,8 +768,12 @@
         <div class="hd"><h2>单独指定</h2></div>
         <div class="bd dim" id="k-custom" style="font-size:12px">—</div>
       </div>
-      <div class="fld" style="display:flex;justify-content:flex-end;margin-top:14px">
-        <button class="btn primary" id="k-save">保存 Key</button>
+      <div class="card">
+        <div class="bd" style="display:flex;align-items:center;gap:12px">
+          <span class="dim" style="font-size:12px">只写入你在上面填写的子表，留空不动；已配置的 Key 不回显。</span>
+          <div style="flex:1"></div>
+          <button class="btn primary" id="k-save">保存 Key</button>
+        </div>
       </div>
     </section>
 
@@ -1022,6 +1026,7 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
+S.sel = new Set();
 
 /* ══════════ 页面切换 ══════════ */
 const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
@@ -2233,7 +2238,7 @@ function renderModels() {
         : (st.ok ? `<span class="tag ok">${esc(String(st.status || 200))}</span>` : `<span class="tag bad">${esc(String(st.status || '失败'))}</span>`);
       const marks = (e._custom ? '<span class="tag">自定义</span>' : '') + (e._edited ? '<span class="tag">已编辑</span>' : '');
       return `<tr data-mid="${esc(e.id)}">
-        <td><input type="checkbox" class="m-cb" data-mid="${esc(e.id)}"></td>
+        <td><input type="checkbox" class="m-cb" data-mid="${esc(e.id)}"${S.sel.has(e.id) ? ' checked' : ''}></td>
         <td><div class="mono">${esc(e.name || '')} ${marks}</div>
           <div class="dim" style="font-size:11px">${esc(e.exampleModel && e.exampleModel !== e.name ? e.exampleModel : (e.service || ''))}</div></td>
         <td>${esc(sheetLabel(e.sheet))}</td>
@@ -2247,6 +2252,7 @@ function renderModels() {
           <a href="#" class="del" data-mact="del" data-mid="${esc(e.id)}">删除</a>
         </td></tr>`;
     }).join('')}</tbody></table>`;
+  renderSelCount();
 }
 
 /* ── 抽屉 ── */
@@ -2386,8 +2392,8 @@ async function setInclude(id, include, quiet) {
   }
 }
 async function batchInclude(include) {
-  const ids = [...document.querySelectorAll('.m-cb:checked')].map((x) => x.dataset.mid);
-  if (!ids.length) { toast('先勾选模型'); return; }
+  const ids = [...S.sel];
+  if (!ids.length) { toast('请先勾选模型'); return; }
   try {
     const map = { ...((S.cfg && S.cfg.overrides) || {}) };
     ids.forEach((id) => { map[id] = include ? 'include' : 'exclude'; });
@@ -2396,6 +2402,7 @@ async function batchInclude(include) {
       S.cfg.overrides = map;
       S.cfg.entries.forEach((e) => { if (ids.includes(e.id)) e.effectiveInclude = include; });
     }
+    S.sel.clear();
     renderModels();
     toast(`${ids.length} 个模型已${include ? '纳入' : '排除'}`);
   } catch (e) {
@@ -2434,7 +2441,17 @@ $('#m-tabs').addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'm-all') {
     const on = e.target.checked;
-    document.querySelectorAll('.m-cb').forEach((cb) => { cb.checked = on; });
+    document.querySelectorAll('#m-rows .m-cb').forEach((cb) => {
+      cb.checked = on;
+      if (on) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
+    });
+    renderSelCount();
+    return;
+  }
+  const cb = e.target && e.target.closest ? e.target.closest('.m-cb') : null;
+  if (cb) {
+    if (cb.checked) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
+    renderSelCount();
   }
 });
 $('#m-rows').addEventListener('click', async (e) => {
@@ -2448,6 +2465,20 @@ $('#m-rows').addEventListener('click', async (e) => {
   if (act === 'exclude') return setInclude(id, false);
   if (act === 'del') return deleteModel(id);
 });
+function renderSelCount() {
+  const n = S.sel.size;
+  const info = $('#m-selinfo');
+  if (info) info.textContent = n ? `已选 ${n} 项` : '';
+  const clearBtn = $('#m-selclear');
+  if (clearBtn) clearBtn.style.display = n ? '' : 'none';
+  const all = $('#m-all');
+  if (all) {
+    const boxes = $$('#m-rows .m-cb');
+    all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
+    all.indeterminate = n > 0 && !all.checked;
+  }
+}
+$('#m-selclear').addEventListener('click', () => { S.sel.clear(); renderModels(); });
 $('#m-batch-inc').addEventListener('click', () => batchInclude(true));
 $('#m-batch-exc').addEventListener('click', () => batchInclude(false));
 $('#m-add').addEventListener('click', openAddDrawer);
@@ -2461,6 +2492,16 @@ $('#drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer') cl
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#drawer').classList.contains('on')) closeDrawer();
 });
+
+async function loadKeys() {
+  try {
+    S.keys = await api('/api/keys');
+  } catch (e) {
+    $('#k-sub').textContent = '读取失败：' + e.message;
+    return;
+  }
+  fillKeyRows();
+}
 
 function fillKeyRows() {
   if (!S.keys) return;
@@ -2476,11 +2517,21 @@ function fillKeyRows() {
         <input type="password" class="w-l" data-key="${esc(s)}" placeholder="留空则清除该子表 Key" value="">
         ${k ? `<span class="tag ok">已配置 · 末四位 ${esc(tail)}</span>` : '<span class="tag warn">未配置</span>'}
         <button class="btn sm ghost" data-keyview="${esc(s)}">显示</button>
+        ${k ? `<button class="btn sm ghost" data-keydel="${esc(s)}">清除</button>` : ''}
       </div></div>`;
   }).join('');
   $('#k-custom').innerHTML = customN
     ? Object.entries(S.keys.customKeys).map(([id, k]) => `<div style="padding:4px 0">${esc(id)} → <span class="tag ok">已单独指定 · 末四位 ${esc(String(k).slice(-4))}</span></div>`).join('')
     : '暂无模型单独指定 Key（在模型编辑抽屉里填写「独立 API Key」即可）。';
+  $$('[data-keydel]').forEach((b) => b.addEventListener('click', async () => {
+    const sheet = b.dataset.keydel;
+    if (!confirm(`确定清除「${sheetLabel(sheet)}」的默认 Key？`)) return;
+    try {
+      await post('/api/keys', { keys: { [sheet]: '' } });
+      toast('已清除');
+      await loadKeys();
+    } catch (e) { toast('清除失败：' + e.message); }
+  }));
   $$('[data-keyview]').forEach((b) => b.addEventListener('click', () => {
     const sheet = b.dataset.keyview;
     const inp = $(`input[data-key="${CSS.escape(sheet)}"]`);

@@ -532,7 +532,9 @@ const server = http.createServer(async (req, res) => {
       for (const m of ov.customModels) {
         if (m && m.name && m.apiKey) customKeys[m.id] = m.apiKey;
       }
-      return json(200, { doc, keys, customKeys });
+      const nonEmpty = {};
+      for (const [k, v] of Object.entries(keys || {})) if (v) nonEmpty[k] = v;
+      return json(200, { doc, keys: nonEmpty, customKeys });
     }
 
     // ── 密钥写入：{ keys: { 子表: key } }，整体替换子表 key ──
@@ -552,9 +554,13 @@ const server = http.createServer(async (req, res) => {
         if (k && !k.startsWith('_')) clean[k] = typeof v === 'string' ? v.trim() : '';
       }
       const merged = { ...safe };
-      for (const [k, v] of Object.entries(clean)) merged[k] = v;
+      const removed = [];
+      for (const [k, v] of Object.entries(clean)) {
+        if (v) merged[k] = v;
+        else { delete merged[k]; removed.push(k); }
+      }
       await saveKeysDoc(merged);
-      return json(200, { ok: true, updated: Object.keys(clean) });
+      return json(200, { ok: true, updated: Object.keys(clean).filter((k) => clean[k]), removed });
     }
 
     // ── 巡检运行状态（首页按钮轮询用） ──
