@@ -11,7 +11,7 @@
  *   POST /api/config       {overrides} | {addModel} | {deleteModel} | {settings}
  */
 import http from 'node:http';
-import { readFile, writeFile, mkdir, rename, open, unlink } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, open, unlink, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
@@ -327,6 +327,11 @@ const server = http.createServer(async (req, res) => {
     if ((url === '/__identity' || url === '/api/identity') && method === 'GET') {
       const pkg = await readJSON(path.join(HERE, 'package.json'));
       const pluginPkg = await readJSON(path.join(HERE, '..', 'package.json'));
+      let dashboardMtime = null;
+      try {
+        const st = await stat(path.join(HERE, 'dashboard.html'));
+        dashboardMtime = Math.round(st.mtimeMs);
+      } catch { /* ignore */ }
       return json(200, {
         engine: 'llm-probe-engine',
         dataDir: DATA,
@@ -334,6 +339,7 @@ const server = http.createServer(async (req, res) => {
         pid: process.pid,
         version: pkg?.version ?? null,
         pluginVersion: pluginPkg?.dsh ? (pluginPkg.version ?? null) : null,
+        dashboardMtime,
       });
     }
 

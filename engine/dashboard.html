@@ -252,6 +252,7 @@
   .ff .hint{margin:0}
 
   /* ── 脏条 / toast ── */
+  #reloadbar.on{display:flex !important}
   .dirtybar{position:fixed;left:0;right:0;bottom:0;z-index:150;display:none;align-items:center;gap:14px;
     padding:11px 22px;background:#111827;color:#e5e7eb;font-size:12.5px;box-shadow:0 -6px 20px rgba(16,24,40,.14)}
   .dirtybar.on{display:flex}
@@ -792,6 +793,7 @@
               <span class="tag ro" id="adv-data">数据目录 —</span>
               <span class="tag ro" id="adv-port">端口 —</span>
               <span class="tag ro" id="adv-ver">版本 —</span>
+              <span class="tag ro" id="adv-build">看板 —</span>
             </div>
           </div>
           <div class="row">
@@ -825,6 +827,10 @@
   </div>
 </main>
 
+<div id="reloadbar" style="position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:90;display:none;background:#111827;color:#fff;padding:8px 14px;border-radius:8px;font-size:12.5px;align-items:center;gap:10px">
+  看板已更新
+  <button class="btn sm" style="background:#fff;color:#111827" onclick="location.reload()">刷新</button>
+</div>
 <div class="dirtybar" id="dirtybar">
   <b id="dirty-n">0</b><span id="dirty-txt">项改动待保存</span>
   <div class="sp"></div>
@@ -1026,6 +1032,7 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
+const BUILD = '2026-12-04T17:35:00+08:00';
 S.sel = (() => {
   try {
     const raw = sessionStorage.getItem('llmprobe.sel');
@@ -1048,7 +1055,7 @@ function go(page) {
   if (page === 'home') loadHome();
   if (page === 'detail') loadDetail();
   if (page === 'logs') loadLogs(true);
-  if (page === 'models') renderModels();
+  if (page === 'models') { S.modelsDirty = false; renderModels(true); }
   if (page === 'keys') loadKeys();
   if (page === 'adv') fillAdv();
   if (page === 'alert') refreshJingbanStatus();
@@ -1486,13 +1493,17 @@ async function reloadCfg(opt = {}) {
 }
 function fillAll() {
   pruneSel();
-  fillProbe(); fillAlert(); fillTpl(); renderModels(); fillKeyRows(); fillAdv(); fillSbfoot();
+  fillProbe(); fillAlert(); fillTpl();
+  if (S.page === 'models') renderModels(); else { S.modelsDirty = true; }
+  fillKeyRows(); fillAdv(); fillSbfoot();
 }
 function fillSbfoot() {
   $('#sbfoot').innerHTML = `${esc(S.advInfo?.dataDir ? '数据目录 ' + S.advInfo.dataDir : '数据目录 —')}<br>${esc('插件 v' + (S.advInfo?.version || '?') + ' · 端口 ' + (S.advInfo?.port || '?'))}`;
   $('#adv-data').textContent = '数据目录 ' + (S.advInfo?.dataDir || '—');
   $('#adv-port').textContent = '端口 ' + (S.advInfo?.port || '—');
   $('#adv-ver').textContent = '插件 v' + (S.advInfo?.version || '?') + ' / 引擎 ' + (S.advInfo?.engineVersion || '?');
+  const advBuild = $('#adv-build');
+  if (advBuild) advBuild.textContent = '看板 ' + (typeof BUILD === 'string' ? BUILD.replace('T', ' ').replace('+08:00', '') : '?');
   $('#p-port').textContent = '端口 ' + (S.advInfo?.port || '—');
   $('#p-data').textContent = '数据目录 ' + (S.advInfo?.dataDir || '—');
 }
@@ -2239,7 +2250,15 @@ function pruneSel() {
   if (changed) persistSel();
 }
 
-function renderModels() {
+let LAST_CB_TOUCH = 0;
+let RENDER_DEFER = null;
+function renderModels(force) {
+  if (!force && Date.now() - LAST_CB_TOUCH < 250) {
+    if (RENDER_DEFER) clearTimeout(RENDER_DEFER);
+    RENDER_DEFER = setTimeout(() => { RENDER_DEFER = null; renderModels(true); }, 260);
+    return;
+  }
+
   const box = $('#m-rows');
   if (!box) return;
   renderSheetPanel();
@@ -2431,7 +2450,6 @@ async function batchInclude(include) {
       S.cfg.overrides = map;
       S.cfg.entries.forEach((e) => { if (ids.includes(e.id)) e.effectiveInclude = include; });
     }
-    S.sel.clear();
     renderModels();
     toast(`${ids.length} 个模型已${include ? '纳入' : '排除'}`);
   } catch (e) {
@@ -2483,6 +2501,16 @@ document.addEventListener('change', (e) => {
     renderSelCount();
   }
 });
+$('#m-rows').addEventListener('pointerdown', (e) => {
+  if (e.target && e.target.closest && e.target.closest('.m-cb')) LAST_CB_TOUCH = Date.now();
+}, true);
+$('#m-rows').addEventListener('change', (e) => {
+  const cb = e.target && e.target.closest ? e.target.closest('.m-cb') : null;
+  if (!cb) return;
+  LAST_CB_TOUCH = Date.now();
+  if (cb.checked) S.sel.add(cb.dataset.mid); else S.sel.delete(cb.dataset.mid);
+  renderSelCount();
+});
 $('#m-rows').addEventListener('click', async (e) => {
   const a = e.target.closest('a[data-mact]');
   if (!a) return;
@@ -2508,7 +2536,7 @@ function renderSelCount() {
     all.indeterminate = n > 0 && !all.checked;
   }
 }
-$('#m-selclear').addEventListener('click', () => { S.sel.clear(); renderModels(); });
+$('#m-selclear').addEventListener('click', () => { S.sel.clear(); renderModels(true); });
 $('#m-batch-inc').addEventListener('click', () => batchInclude(true));
 $('#m-batch-exc').addEventListener('click', () => batchInclude(false));
 $('#m-add').addEventListener('click', openAddDrawer);
@@ -2688,6 +2716,17 @@ async function boot() {
   go('home');
   refreshJingbanStatus();
   setInterval(() => { refreshHead(); }, 5000);
+  setInterval(async () => {
+    try {
+      const id = await api('/api/identity');
+      if (id.dashboardMtime && S.dashMtime && id.dashboardMtime !== S.dashMtime) {
+        if (!$('#reloadbar').classList.contains('on')) {
+          $('#reloadbar').classList.add('on');
+        }
+      }
+      if (id.dashboardMtime) S.dashMtime = S.dashMtime || id.dashboardMtime;
+    } catch { /* ignore */ }
+  }, 60000);
   setInterval(() => {
     if (S.page === 'logs' && !S.log.paused && S.log.before == null) loadLogs(true);
   }, 3000);
