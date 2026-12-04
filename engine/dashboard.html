@@ -1026,7 +1026,15 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
-S.sel = new Set();
+S.sel = (() => {
+  try {
+    const raw = sessionStorage.getItem('llmprobe.sel');
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch { return new Set(); }
+})();
+const persistSel = () => {
+  try { sessionStorage.setItem('llmprobe.sel', JSON.stringify([...S.sel])); } catch { /* ignore */ }
+};
 
 /* ══════════ 页面切换 ══════════ */
 const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
@@ -1477,6 +1485,7 @@ async function reloadCfg(opt = {}) {
   refreshHead();
 }
 function fillAll() {
+  pruneSel();
   fillProbe(); fillAlert(); fillTpl(); renderModels(); fillKeyRows(); fillAdv(); fillSbfoot();
 }
 function fillSbfoot() {
@@ -2210,6 +2219,13 @@ function modelRows() {
     return true;
   });
 }
+function pruneSel() {
+  const ids = new Set(((S.cfg && S.cfg.entries) || []).map((e) => e.id));
+  let changed = false;
+  for (const id of [...S.sel]) if (!ids.has(id)) { S.sel.delete(id); changed = true; }
+  if (changed) persistSel();
+}
+
 function renderModels() {
   const box = $('#m-rows');
   if (!box) return;
@@ -2467,6 +2483,7 @@ $('#m-rows').addEventListener('click', async (e) => {
 });
 function renderSelCount() {
   const n = S.sel.size;
+  persistSel();
   const info = $('#m-selinfo');
   if (info) info.textContent = n ? `已选 ${n} 项` : '';
   const clearBtn = $('#m-selclear');
