@@ -44,6 +44,8 @@ const CONCURRENCY = Math.max(1, Number(args.concurrency ?? 8));
 // 实际值在 main() 读取 overrides 后确定，这里先给默认值
 let TIMEOUT_MS = 15000;
 const MAX_TOKENS = Math.max(8, Number(args['max-tokens'] ?? 64));
+// 上游错误体保留长度：过长会截断，导致看板/推送里看不到完整错误码与原因
+const MAX_ERROR_CHARS = Math.max(200, Number(args['max-error-chars'] ?? 1500));
 const HISTORY_KEEP = 30;
 
 // 日志同时写控制台与 out/probe.log（计划任务不经过 shell 重定向，靠这个落盘）
@@ -155,7 +157,7 @@ async function probeChat(entry, headers) {
       const ctype = res.headers.get('content-type') ?? '';
 
       if (!res.ok) {
-        const text = (await res.text()).slice(0, 400);
+        const text = (await res.text()).slice(0, MAX_ERROR_CHARS);
         const total = performance.now() - t0;
         return { ok: false, status: res.status, latencyMs: Math.round(total), error: text || `HTTP ${res.status}` };
       }
@@ -288,7 +290,7 @@ async function probeMultipart(entry, headers) {
       ok: res.ok,
       status: res.status,
       latencyMs: Math.round(total),
-      error: res.ok ? undefined : (text.slice(0, 300) || `HTTP ${res.status}`),
+      error: res.ok ? undefined : (text.slice(0, MAX_ERROR_CHARS) || `HTTP ${res.status}`),
     };
   } catch (e) {
     const total = performance.now() - t0;
@@ -327,7 +329,7 @@ async function probeOther(entry, headers) {
       ok: res.ok,
       status: res.status,
       latencyMs: Math.round(total),
-      error: res.ok ? undefined : (text.slice(0, 300) || `HTTP ${res.status}`),
+      error: res.ok ? undefined : (text.slice(0, MAX_ERROR_CHARS) || `HTTP ${res.status}`),
     };
   } catch (e) {
     const total = performance.now() - t0;
