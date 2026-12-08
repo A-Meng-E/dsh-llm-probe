@@ -11,6 +11,11 @@ import { existsSync } from 'node:fs';
 import { sendHtmlMail, parseReceivers } from './mailer.mjs';
 import { pushNotice, buildCard, renderTemplate } from './jingban.mjs';
 
+// 推送给「告警聚合」的错误摘要上限：过短会让京办/邮件只剩错误码前缀
+const MAX_REASON_CHARS = 400;
+// 状态文件里保留的最近错误（仅看板/排障用，不推送）
+const MAX_LAST_ERROR_CHARS = 1500;
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
@@ -187,7 +192,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
     if (!e.ok) {
       m.failStreak = (Number(m.failStreak) || 0) + 1;
       m.okStreak = 0;
-      m.lastError = String(e.error || '').slice(0, 500);
+      m.lastError = String(e.error || '').slice(0, MAX_LAST_ERROR_CHARS);
       m.lastStatus = e.status ?? null;
       if (!m.firstFailAt) m.firstFailAt = e.at || new Date().toISOString();
 
@@ -200,7 +205,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
           alertNames.push(e.service || e.name);
           alertItems.push({
             name: e.service || e.name,
-            reason: String(e.error || '').trim().slice(0, 120) || (e.status ? `HTTP ${e.status}` : '检测失败'),
+            reason: String(e.error || '').trim().slice(0, MAX_REASON_CHARS) || (e.status ? `HTTP ${e.status}` : '检测失败'),
             failStreak: m.failStreak,
           });
           log(`告警邮件已发送: ${e.service || e.name}（连续失败 ${m.failStreak} 次）`);
@@ -225,7 +230,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
             const mins = Number.isFinite(start) ? Math.max(0, Math.round((Date.now() - start) / 60000)) : null;
             recoverItems.push({
               name: e.service || e.name,
-              reason: String(e.error || '').trim().slice(0, 120) || '已恢复',
+              reason: String(e.error || '').trim().slice(0, MAX_REASON_CHARS) || '已恢复',
               downMinutes: mins,
               latencyMs: e.latencyMs ?? null,
             });
