@@ -237,6 +237,13 @@
     font-size:11.5px;line-height:1.7}
 
   /* ── 抽屉 / 弹窗 ── */
+  .errcell{cursor:zoom-in}
+  .errcell:hover{background:#fff7f7;color:#a40e26}
+  #errbox{position:fixed;inset:0;z-index:260;display:none;background:rgba(16,24,40,.42);padding:40px 24px}
+  #errbox.on{display:flex;align-items:flex-start;justify-content:center}
+  #errbox .card{background:#fff;border-radius:10px;box-shadow:0 18px 48px rgba(16,24,40,.22);width:min(860px,96vw);max-height:80vh;display:flex;flex-direction:column}
+  #errbox .hd2{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  #errbox pre{margin:0;padding:16px 18px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12.5px/1.65 ui-monospace,Menlo,Consolas,monospace;color:#334155}
   .drawer{position:fixed;inset:0;z-index:200;display:none}
   .drawer.on{display:block}
   .drawer .mask{position:absolute;inset:0;background:rgba(16,24,40,.32)}
@@ -883,6 +890,9 @@
 </div>
 
 <div id="toast"></div>
+<div id="errbox"><div class="card"><div class="hd2"><b>错误详情</b><span class="tag ro" id="errbox-len"></span><div class="sp"></div>
+<button class="btn sm" id="errbox-copy">复制</button><button class="btn sm ghost" id="errbox-close">关闭</button></div>
+<pre id="errbox-text"></pre></div></div>
 
 <script>
 'use strict';
@@ -1030,7 +1040,7 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
-const BUILD = '2026-12-04T17:58:00+08:00';
+const BUILD = '2026-12-08T16:10:00+08:00';
 /* ══════════ 页面切换 ══════════ */
 const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
 function go(page) {
@@ -1122,7 +1132,7 @@ function renderHome() {
         <td>${esc(e.service || e.name)}</td>
         <td><span class="tag">${esc(e.kind || '')}</span></td>
         <td class="num">${e.latencyMs == null ? '—' : e.latencyMs + 'ms'}</td>
-        <td class="err" title="${esc(e.error || '')}">${esc(String(e.error || '').slice(0, 90))}</td></tr>`).join('')}
+        <td class="err errcell" data-err="${esc(String(e.error || ''))}" title="${esc(String(e.error || ''))}">${esc(String(e.error || '').slice(0, 90))}</td></tr>`).join('')}
       </tbody></table>`;
   }
 }
@@ -1164,10 +1174,23 @@ async function loadDetail() {
         <td class="num">${chat ? fmtNum(r.tpotMs) : '—'}</td>
         <td class="num">${chat ? fmtNum(r.tps) : '—'}</td>
         <td class="num">${r.availability == null ? '—' : Math.round(r.availability * 100) + '%'}</td>
-        <td class="err">${r.ok ? '' : esc(String(r.error || '').slice(0, 70))}</td></tr>`;
+        <td class="err errcell" data-err="${esc(String(r.error || ''))}" title="${esc(String(r.error || ''))}">${r.ok ? '' : esc(String(r.error || '').slice(0, 200))}</td></tr>`;
     }).join('')}</tbody></table>`;
 }
 document.addEventListener('click', (e) => {
+  const cell = e.target.closest('.errcell');
+  if (cell) {
+    const text = cell.dataset.err || '';
+    $('#errbox-text').textContent = text || '（无错误内容）';
+    $('#errbox-len').textContent = `${Array.from(text).length} 字`;
+    $('#errbox').classList.add('on');
+    return;
+  }
+  if (e.target.closest('#errbox-close') || e.target.id === 'errbox') { $('#errbox').classList.remove('on'); return; }
+  if (e.target.closest('#errbox-copy')) {
+    navigator.clipboard?.writeText($('#errbox-text').textContent || '').then(() => toast('已复制'), () => toast('复制失败'));
+    return;
+  }
   const b = e.target.closest('[data-dsheet]');
   if (b) { S.detailSheet = b.dataset.dsheet; loadDetail(); }
 });
