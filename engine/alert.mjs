@@ -15,6 +15,8 @@ import { pushNotice, buildCard, renderTemplate } from './jingban.mjs';
 const MAX_REASON_CHARS = 400;
 // 状态文件里保留的最近错误（仅看板/排障用，不推送）
 const MAX_LAST_ERROR_CHARS = 1500;
+// 邮件正文/变量里的错误详情上限（HTML 正文可放宽到 600，主题仍保持 60 字内）
+const MAX_MAIL_ERROR_CHARS = 600;
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -60,7 +62,7 @@ function mailVars(entry, m, kind = 'alert') {
     model_id: entry.name || name,
     model_url: entry.url || '',
     model_status: entry.status ?? '',
-    model_error: String(entry.error || '').slice(0, 200),
+    model_error: String(entry.error || '').slice(0, MAX_MAIL_ERROR_CHARS),
     model_reason: errDetail,
     fail_streak: failStreak,
     latency_ms: entry.latencyMs ?? '',
@@ -71,7 +73,7 @@ function mailVars(entry, m, kind = 'alert') {
     // ── 旧名兼容 ──
     name,
     status: entry.status ?? '',
-    error: String(entry.error || '').slice(0, 200),
+    error: String(entry.error || '').slice(0, MAX_MAIL_ERROR_CHARS),
     failStreak,
     latencyMs: entry.latencyMs ?? '',
     url: entry.url || '',
@@ -106,7 +108,7 @@ function buildAlertMail({ entry, m, templates = null }) {
       ['检测时间', fmtLocal(entry.at)],
       ['连续失败次数', `${m.failStreak} 次`],
       ['错误详情', esc(errDetail)],
-      ['响应摘要', esc(String(entry.error || '').slice(0, 200) || '（无响应内容）')],
+      ['响应摘要', esc(String(entry.error || '').slice(0, MAX_MAIL_ERROR_CHARS) || '（无响应内容）')],
     ],
     footer: '可访问监控面板查看详细数据。此邮件由大模型接口巡检自动发送，请勿直接回复。',
   });

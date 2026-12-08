@@ -172,7 +172,12 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
   const suffix = runId ? ` #${String(runId).slice(-8)}` : '';
   const budget = MAX_CONTENT - Array.from(suffix).length;
 
-  const list = items.map((it) => ({ name: short(it.name, 40), reason: short(it.reason, 60) }));
+  // 每行错误详情预算：正文 2000 字内按行数摊分（60–400 字），行数多时自动收紧，
+  // 避免旧版固定 60 字把错误码/原因截成残句。
+  const rowCapFor = (n) => Math.max(60, Math.min(400, Math.floor((budget - 160) / Math.max(1, n))));
+
+  const compose = (rowCap) => {
+  const list = items.map((it) => ({ name: short(it.name, 40), reason: short(it.reason, rowCap) }));
   const isRecover = kind === 'recover';
   const tplIn = templates && typeof templates === 'object' ? templates : null;
   let head;
@@ -258,6 +263,17 @@ export function buildCard({ kind = 'alert', items = [], ok = 0, total = 0, runId
       runId,
     };
   }
+  };
+
+  // 按行数给一个初始预算；若模板展开后仍超过平台 2000 字上限，再逐步收紧重渲染
+  let rowCap = rowCapFor(items.length || 1);
+  let out = compose(rowCap);
+  let guard = 0;
+  while (Array.from(out.content).length > MAX_CONTENT && rowCap > 60 && guard++ < 5) {
+    rowCap = Math.max(60, Math.floor(rowCap * 0.8));
+    out = compose(rowCap);
+  }
+  return out;
 }
 
 
