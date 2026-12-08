@@ -122,6 +122,7 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 }
 ```
 
+- 创建通知的请求体固定带 `"contentFormat": "MARKDOWN"`，平台才会按 markdown 渲染卡片正文（标题/表格/引用）；不带则 `##`、`|` 会按纯文本原样显示。
 - `channel` 只接受三个值：`IN_SITE`（统一门户站内信）、`JINGBAN`（京办卡片）、`BOTH`（两者都发）。看板上的「推送渠道」显示为「统一门户 / 京办 / 两者都发」，存的仍是这三个 API 值。
 - 通知 Key 的优先级：`settings.jingban.apiKey`（内联，一般不填）→ `apiKeyFile` 指向的文件（默认数据目录下 `jingban.key`）。
 - `detailPath` 必须是站内相对路径（禁止 `//`、`..`、`?`、`#`），用于消息点开后的落地页。

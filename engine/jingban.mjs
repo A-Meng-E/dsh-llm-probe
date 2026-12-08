@@ -450,6 +450,9 @@ export async function createNotice(cfg, { title, content, detailPath, channel, r
   const body = {
     title,
     content,
+    // 正文格式：卡片正文是 markdown（标题/表格/引用），声明后可让平台按 markdown 渲染，
+    // 否则会按纯文本原样显示 ## 与 | 管道符。
+    contentFormat: 'MARKDOWN',
     detailPath,
     channel,
     recipientSpec: normalizeRecipients(recipients),

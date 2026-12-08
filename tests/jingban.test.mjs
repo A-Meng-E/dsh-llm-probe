@@ -192,6 +192,7 @@ test('正常流程：查重 → 创建 → 发送，接收人不含 allFlag', as
   assert.equal('allFlag' in create.body.recipientSpec, false);
   assert.deepEqual(create.body.recipientSpec.userIds, ['9001']);
   assert.equal(create.body.detailPath, '/portal/notices');
+  assert.equal(create.body.contentFormat, 'MARKDOWN');
   assert.equal(create.body.channel, 'BOTH');
   assert.ok(create.headers['X-API-Key']);
 
