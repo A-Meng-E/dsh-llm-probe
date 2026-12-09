@@ -16,7 +16,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import { sendHtmlMail } from './mailer.mjs';
-import { loadApiKey, maskKey, normalizeConfig, pushNotice, queryPage } from './jingban.mjs';
+import { DEFAULT_CARD_TEMPLATES, loadApiKey, maskKey, normalizeConfig, pushNotice, queryPage } from './jingban.mjs';
+import { DEFAULT_MAIL_TEMPLATES } from './alert.mjs';
 
 const argv = process.argv.slice(2);
 const getArg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
@@ -523,6 +524,8 @@ const server = http.createServer(async (req, res) => {
 
       return json(200, {
         catalogGeneratedAt: catalog?.generatedAt ?? null,
+        // 内置文案模板：看板在「未配置」时直接展示这份内容，而不是只显示占位提示
+        templateDefaults: { jingban: DEFAULT_CARD_TEMPLATES, mail: DEFAULT_MAIL_TEMPLATES },
         settings: ov.settings,
         overrides: ov.overrides,
         removedModels: ov.removedModels,

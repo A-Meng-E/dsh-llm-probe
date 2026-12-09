@@ -633,30 +633,30 @@
 
       <div class="card">
         <div class="hd"><h2>京办 / 统一门户</h2><div class="sp"></div>
-          <span class="sub">标题 ≤12 字 · 正文 ≤2000 字 · markdown 渲染</span></div>
+          <span class="sub">标题 ≤12 字 · 正文 ≤2000 字 · markdown 渲染（平台不支持表格，请用列表）</span></div>
         <div class="bd">
           <div class="tpl2">
             <div class="tpledit">
               <div class="tplitem">
                 <div class="lab">告警标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-a">0 / 12</span></div>
-                <input type="text" id="t-jbt-alert" data-tpl="alertTitle" placeholder="留空使用内置标题（🔴 故障告警 / 🟢 故障恢复）">
+                <input type="text" id="t-jbt-alert" data-tpl="alertTitle" placeholder="内置默认，可直接修改">
               </div>
               <div class="tplitem">
                 <div class="lab">告警正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-a">0 / 2000</span></div>
-                <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="留空使用内置正文（默认已是邮件同构的 markdown 结构）"></textarea>
+                <textarea id="t-jbb-alert" data-tpl="alertBody" rows="11" spellcheck="false" placeholder="内置默认，可直接修改"></textarea>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复标题 <span class="tag ro">单行</span><span class="cnt" id="c-jbt-r">0 / 12</span></div>
-                <input type="text" id="t-jbt-recover" data-tpl="recoverTitle" placeholder="留空使用内置标题（🔴 故障告警 / 🟢 故障恢复）">
+                <input type="text" id="t-jbt-recover" data-tpl="recoverTitle" placeholder="内置默认，可直接修改">
               </div>
               <div class="tplitem">
                 <div class="lab">恢复正文 <span class="tag ro">markdown</span><span class="cnt" id="c-jbb-r">0 / 2000</span></div>
-                <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="留空使用内置正文（默认已是邮件同构的 markdown 结构）"></textarea>
+                <textarea id="t-jbb-recover" data-tpl="recoverBody" rows="8" spellcheck="false" placeholder="内置默认，可直接修改"></textarea>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="btn sm" id="t-jb-sample">填入示例模板</button>
-                <button class="btn sm ghost" id="t-jb-default">恢复默认文案</button>
-                <button class="btn sm ghost" id="t-jb-clear">全部留空</button>
+                <button class="btn sm ghost" id="t-jb-clear">恢复内置默认</button>
+                <span class="dim" style="font-size:12px;align-self:center">未改动的字段按内置模板发送</span>
               </div>
               <div class="varpanel" data-scope="jb"></div>
             </div>
@@ -685,29 +685,30 @@
 
       <div class="card">
         <div class="hd"><h2>邮件通知</h2><div class="sp"></div>
-          <span class="sub">主题 ≤200 字 · HTML 正文 ≤20000 字 · 留空回退内置版式</span></div>
+          <span class="sub">主题 ≤200 字 · HTML 正文 ≤20000 字 · 未改动按内置版式发送</span></div>
         <div class="bd">
           <div class="tpl2">
             <div class="tpledit">
               <div class="tplitem">
                 <div class="lab">告警邮件主题<span class="cnt" id="c-sub-a">0 / 200</span></div>
-                <input type="text" id="t-subj-alert" data-tplmail="subjectAlert" placeholder="留空使用内置主题">
+                <input type="text" id="t-subj-alert" data-tplmail="subjectAlert" placeholder="内置默认，可直接修改">
               </div>
               <div class="tplitem">
                 <div class="lab">恢复邮件主题<span class="cnt" id="c-sub-r">0 / 200</span></div>
-                <input type="text" id="t-subj-recover" data-tplmail="subjectRecover" placeholder="留空使用内置主题">
+                <input type="text" id="t-subj-recover" data-tplmail="subjectRecover" placeholder="内置默认，可直接修改">
               </div>
               <div class="tplitem">
                 <div class="lab">告警邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-a">0 / 20000</span></div>
-                <textarea id="t-body-alert" data-tplmail="bodyAlert" rows="9" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/接口地址/检测时间/连续失败次数/错误详情）"></textarea>
+                <textarea id="t-body-alert" data-tplmail="bodyAlert" rows="9" spellcheck="false" placeholder="内置默认，可直接修改"></textarea>
               </div>
               <div class="tplitem">
                 <div class="lab">恢复邮件正文 <span class="tag ro">HTML</span><span class="cnt" id="c-body-r">0 / 20000</span></div>
-                <textarea id="t-body-recover" data-tplmail="bodyRecover" rows="7" spellcheck="false" placeholder="留空使用内置版式（表格：告警状态/接口名称/恢复时间/故障持续时长/当前响应延迟）"></textarea>
+                <textarea id="t-body-recover" data-tplmail="bodyRecover" rows="7" spellcheck="false" placeholder="内置默认，可直接修改"></textarea>
               </div>
               <div class="fld" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-                <button class="btn sm" id="t-mail-sample">载入内置版式（可改）</button>
-                <button class="btn sm ghost" id="t-mail-clear">全部留空</button>
+                <button class="btn sm" id="t-mail-sample">载入示例版式</button>
+                <button class="btn sm ghost" id="t-mail-clear">恢复内置默认</button>
+                <span class="dim" style="font-size:12px;align-self:center">未改动的字段按内置版式发送</span>
               </div>
               <div class="varpanel" data-scope="mail"></div>
             </div>
@@ -925,6 +926,9 @@ async function api(path, opt) {
 const post = (path, body) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
 
 /* ══════════ 全局状态 ══════════ */
+/* 内置默认模板（与 engine/jingban.mjs 的 DEFAULT_CARD_TEMPLATES 保持一致；服务端会通过
+   /api/catalog 的 templateDefaults 下发权威版本，这里只是刷新前的兜底）。
+   平台详情页按 CommonMark 渲染、不支持 GFM 表格，所以默认用列表而不是「| |」表格。 */
 const DEFAULT_JB_TPL = {
   alertTitle: '🔴 故障告警',
   alertBody: [
@@ -935,9 +939,7 @@ const DEFAULT_JB_TPL = {
     '',
     '### 异常模型详情',
     '',
-    '| 异常模型 | 错误详情 |',
-    '| --- | --- |',
-    '{{models_md_table}}',
+    '{{models_md_list}}',
     '',
     '### 服务状态',
     '',
@@ -956,9 +958,7 @@ const DEFAULT_JB_TPL = {
     '',
     '### 已恢复的模型',
     '',
-    '| 模型 | 说明 |',
-    '| --- | --- |',
-    '{{recovered_md_table}}',
+    '{{recovered_md_list}}',
     '',
     '### 服务状态',
     '',
@@ -1029,6 +1029,7 @@ const S = {
   keys: null,         // /api/keys
   jb: null,           // /api/jingban/status
   draft: null,        // 可编辑草稿（settings 全量）
+  tplDefaults: null,  // /api/catalog 下发的内置文案模板（jingban/mail）
   dirty: new Set(),
   sheet: '__all__',
   chip: 'all',
@@ -1040,7 +1041,7 @@ const S = {
   logTimer: null,
   seenSheets: new Set(),
 };
-const BUILD = '2026-12-08T16:10:00+08:00';
+const BUILD = '2026-12-09T10:30:00+08:00';
 /* ══════════ 页面切换 ══════════ */
 const PAGE_TITLES = { home: '总览', detail: '模型详情', logs: '运行日志', probe: '巡检设置', alert: '告警与通知', tpl: '文案模板', models: '模型清单', keys: '密钥管理', adv: '高级' };
 function go(page) {
@@ -1497,6 +1498,7 @@ function clearDirty() {
 async function reloadCfg(opt = {}) {
   const cfg = await api('/api/catalog', opt.noStore ? { cache: 'no-store' } : undefined);
   S.cfg = cfg;
+  if (cfg.templateDefaults) S.tplDefaults = cfg.templateDefaults;
   S.draft = draftFromSettings(cfg.settings);
   (cfg.entries || []).forEach((e) => S.seenSheets.add(e.sheet));
   fillAll();
@@ -1676,16 +1678,26 @@ async function refreshJingbanStatus() {
 
 /* ── 文案模板 ── */
 function joinArr(v) { return Array.isArray(v) ? v.join(',') : String(v || ''); }
+/* 内置默认模板：优先用服务端下发的权威版本，拿不到时退回客户端常量 */
+function jbDefault(key) {
+  const d = S.tplDefaults && S.tplDefaults.jingban;
+  return (d && d[key]) || DEFAULT_JB_TPL[key] || '';
+}
+function mailDefault(key) {
+  const d = S.tplDefaults && S.tplDefaults.mail;
+  return (d && d[key]) || DEFAULT_MAIL_TPL[key] || '';
+}
+/* 未配置 = 使用内置；textarea 里直接显示内置内容，用户改一行即可另存为自定义 */
 function fillTpl() {
   const jt = S.draft.jingban.templates, at = S.draft.alert.templates;
-  $('#t-jbt-alert').value = jt.alertTitle || '';
-  $('#t-jbb-alert').value = jt.alertBody || '';
-  $('#t-jbt-recover').value = jt.recoverTitle || '';
-  $('#t-jbb-recover').value = jt.recoverBody || '';
-  $('#t-subj-alert').value = at.subjectAlert || '';
-  $('#t-subj-recover').value = at.subjectRecover || '';
-  $('#t-body-alert').value = at.bodyAlert || '';
-  $('#t-body-recover').value = at.bodyRecover || '';
+  $('#t-jbt-alert').value = jt.alertTitle || jbDefault('alertTitle');
+  $('#t-jbb-alert').value = jt.alertBody || jbDefault('alertBody');
+  $('#t-jbt-recover').value = jt.recoverTitle || jbDefault('recoverTitle');
+  $('#t-jbb-recover').value = jt.recoverBody || jbDefault('recoverBody');
+  $('#t-subj-alert').value = at.subjectAlert || mailDefault('subjectAlert');
+  $('#t-subj-recover').value = at.subjectRecover || mailDefault('subjectRecover');
+  $('#t-body-alert').value = at.bodyAlert || mailDefault('bodyAlert');
+  $('#t-body-recover').value = at.bodyRecover || mailDefault('bodyRecover');
   renderTplPreview();
 }
 
@@ -1751,7 +1763,7 @@ const VAR_DOC = {
   /* 列表类：随场景 = 失败模型（告警）/ 恢复模型（恢复） */
   models_md_bullets: ['无序列表·仅名称', '展开成多行「- 模型名」，markdown。适合「异常模型」「已恢复模型」这类简短清单。'],
   models_md_list:    ['无序列表·带原因', '展开成多行「- 模型名：原因」，markdown。告警时能顺带说明错在哪。'],
-  models_md_table:   ['markdown 表格行', '展开成「| 模型 | 原因 |」的多行，写在表头下面即可。'],
+  models_md_table:   ['markdown 表格行', '展开成「| 模型 | 原因 |」。平台正文按 CommonMark 渲染、不支持表格，日常请用「列表（含原因）」。'],
   models_inline:     ['单行拼接', '把模型名拼成一行（用「、」连接，附原因，超过 5 个加「等」）。放标题或一句话里用。'],
 
   /* 恢复场景语义别名 */
@@ -1984,8 +1996,13 @@ function mailVars(kind) {
     fail_streak: 5,
     latency_ms: 120,
     down_minutes: '6 分钟',
+    html_model: esc('DeepSeek-V4.1-Flash'),
+    html_url: esc('http://172.26.154.80:8030/v1/chat/completions'),
+    html_reason: esc('HTTP 502 上游解码失败'),
+    html_error_or_none: esc('HTTP 502：upstream decode failed'),
+    latency_text: '120 ms',
     models_html_rows: rows,
-    models_md_list: 'DeepSeek-V4.1-Flash：HTTP 502；Qwen3.6-27b：请求超时；glm-4-air：空响应',
+    models_md_list: '- DeepSeek-V4.1-Flash：HTTP 502\n- Qwen3.6-27b：请求超时\n- glm-4-air：空响应',
     models_md_bullets: '- DeepSeek-V4.1-Flash\n- Qwen3.6-27b\n- glm-4-air',
     // 旧名
     url: 'http://172.26.154.80:8030/v1/chat/completions',
@@ -2013,8 +2030,8 @@ function renderTplPreview() {
     const vars = tplVars(kind);
     const tTitle = kind === 'alert' ? jt.alertTitle : jt.recoverTitle;
     const tBody = kind === 'alert' ? jt.alertBody : jt.recoverBody;
-    const title = renderTpl(tTitle || (kind === 'alert' ? DEFAULT_JB_TPL.alertTitle : DEFAULT_JB_TPL.recoverTitle), vars);
-    const body = renderTpl(tBody || (kind === 'alert' ? DEFAULT_JB_TPL.alertBody : DEFAULT_JB_TPL.recoverBody), vars);
+    const title = renderTpl(tTitle || jbDefault(kind === 'alert' ? 'alertTitle' : 'recoverTitle'), vars);
+    const body = renderTpl(tBody || jbDefault(kind === 'alert' ? 'alertBody' : 'recoverBody'), vars);
     const tEl = $('#pv-jb-title-' + sfx), bEl = $('#pv-jb-body-' + sfx);
     if (tEl) tEl.textContent = title;
     if (bEl) bEl.innerHTML = mdToHtml(body);
@@ -2022,32 +2039,32 @@ function renderTplPreview() {
     if ($('#pv-jb-run-' + sfx)) $('#pv-jb-run-' + sfx).textContent = '#' + String(vars.runId).slice(-8);
   });
 
-  set('#c-jbt-a', jt.alertTitle || DEFAULT_JB_TPL.alertTitle, 12);
-  set('#c-jbb-a', jt.alertBody || DEFAULT_JB_TPL.alertBody, 2000);
-  set('#c-jbt-r', jt.recoverTitle || DEFAULT_JB_TPL.recoverTitle, 12);
-  set('#c-jbb-r', jt.recoverBody || DEFAULT_JB_TPL.recoverBody, 2000);
-  set('#c-sub-a', at.subjectAlert || DEFAULT_MAIL_TPL.subjectAlert, 200);
-  set('#c-sub-r', at.subjectRecover || DEFAULT_MAIL_TPL.subjectRecover, 200);
-  set('#c-body-a', at.bodyAlert || '', 20000);
-  set('#c-body-r', at.bodyRecover || '', 20000);
+  set('#c-jbt-a', jt.alertTitle || jbDefault('alertTitle'), 12);
+  set('#c-jbb-a', jt.alertBody || jbDefault('alertBody'), 2000);
+  set('#c-jbt-r', jt.recoverTitle || jbDefault('recoverTitle'), 12);
+  set('#c-jbb-r', jt.recoverBody || jbDefault('recoverBody'), 2000);
+  set('#c-sub-a', at.subjectAlert || mailDefault('subjectAlert'), 200);
+  set('#c-sub-r', at.subjectRecover || mailDefault('subjectRecover'), 200);
+  set('#c-body-a', at.bodyAlert || mailDefault('bodyAlert'), 20000);
+  set('#c-body-r', at.bodyRecover || mailDefault('bodyRecover'), 20000);
 
   const warn = $('#pv-jb-warn');
   if (warn) {
-    const bad = len(jt.alertTitle || DEFAULT_JB_TPL.alertTitle) > 12
-      || len(jt.recoverTitle || DEFAULT_JB_TPL.recoverTitle) > 12
-      || len(jt.alertBody || DEFAULT_JB_TPL.alertBody) > 2000
-      || len(jt.recoverBody || DEFAULT_JB_TPL.recoverBody) > 2000;
+    const bad = len(jt.alertTitle || jbDefault('alertTitle')) > 12
+      || len(jt.recoverTitle || jbDefault('recoverTitle')) > 12
+      || len(jt.alertBody || jbDefault('alertBody')) > 2000
+      || len(jt.recoverBody || jbDefault('recoverBody')) > 2000;
     warn.style.display = bad ? '' : 'none';
   }
 
   const pa = $('#pv-mail-a'), pr = $('#pv-mail-r');
   if (pa) {
-    const sa = renderTpl(at.subjectAlert || DEFAULT_MAIL_TPL.subjectAlert, mailVars('alert'));
-    pa.innerHTML = `<div class="mailhd">主题：${esc(sa)}</div>` + renderTpl(at.bodyAlert || SAMPLE_MAIL_ALERT, mailVars('alert'));
+    const sa = renderTpl(at.subjectAlert || mailDefault('subjectAlert'), mailVars('alert'));
+    pa.innerHTML = `<div class="mailhd">主题：${esc(sa)}</div>` + renderTpl(at.bodyAlert || mailDefault('bodyAlert') || SAMPLE_MAIL_ALERT, mailVars('alert'));
   }
   if (pr) {
-    const sr = renderTpl(at.subjectRecover || DEFAULT_MAIL_TPL.subjectRecover, mailVars('recover'));
-    pr.innerHTML = `<div class="mailhd">主题：${esc(sr)}</div>` + renderTpl(at.bodyRecover || SAMPLE_MAIL_RECOVER, mailVars('recover'));
+    const sr = renderTpl(at.subjectRecover || mailDefault('subjectRecover'), mailVars('recover'));
+    pr.innerHTML = `<div class="mailhd">主题：${esc(sr)}</div>` + renderTpl(at.bodyRecover || mailDefault('bodyRecover') || SAMPLE_MAIL_RECOVER, mailVars('recover'));
   }
 }
 
@@ -2076,21 +2093,17 @@ $('#t-jb-sample').addEventListener('click', () => {
   };
   markDirty('jingban.templates'); fillTpl(); toast('已填入示例模板，记得保存');
 });
-$('#t-jb-default').addEventListener('click', () => {
-  S.draft.jingban.templates = { ...DEFAULT_JB_TPL };
-  markDirty('jingban.templates'); fillTpl(); toast('已填入默认文案，记得保存');
-});
 $('#t-jb-clear').addEventListener('click', () => {
   S.draft.jingban.templates = { alertTitle: '', alertBody: '', recoverTitle: '', recoverBody: '' };
-  markDirty('jingban.templates'); fillTpl(); toast('已清空，运行时回退内置文案');
+  markDirty('jingban.templates'); fillTpl(); toast('已恢复内置默认（保存后生效）');
 });
 $('#t-mail-sample').addEventListener('click', () => {
   S.draft.alert.templates = { ...S.draft.alert.templates, bodyAlert: SAMPLE_MAIL_ALERT, bodyRecover: SAMPLE_MAIL_RECOVER };
-  markDirty('alert.templates'); fillTpl(); toast('已载入内置版式，可继续修改');
+  markDirty('alert.templates'); fillTpl(); toast('已载入示例版式，可继续修改');
 });
 $('#t-mail-clear').addEventListener('click', () => {
   S.draft.alert.templates = { subjectAlert: '', subjectRecover: '', bodyAlert: '', bodyRecover: '' };
-  markDirty('alert.templates'); fillTpl(); toast('邮件模板已留空，运行时回退内置版式');
+  markDirty('alert.templates'); fillTpl(); toast('已恢复内置默认（保存后生效）');
 });
 
 /* ══════════ 保存草稿 ══════════ */
@@ -2118,14 +2131,17 @@ function validateDraft() {
   }
   return '';
 }
-// 空字符串模板等于「未配置」，落盘前剔除，避免发出只有标题的空卡片
+// 空字符串模板等于「未配置」；表单里原样未改的内置默认也算未配置。
+// 两者都剔除：默认继续跟着版本走，同时避免发出只有标题的空卡片。
 function pruneTemplates(draft) {
   const out = JSON.parse(JSON.stringify(draft || {}));
+  const defOf = (key, k) => (key === 'alert' ? mailDefault(k) : jbDefault(k));
   for (const key of ['alert', 'jingban']) {
     const t = out[key] && out[key].templates;
     if (!t || typeof t !== 'object') continue;
     for (const [k, v] of Object.entries(t)) {
-      if (typeof v === 'string' && !v.trim()) delete t[k];
+      if (typeof v !== 'string') continue;
+      if (!v.trim() || v === defOf(key, k)) delete t[k];
     }
   }
   return out;
@@ -2638,11 +2654,11 @@ $('#adv-reset-alert').addEventListener('click', async () => {
   } catch (e) { toast('失败：' + e.message); }
 });
 $('#adv-reset-tpl').addEventListener('click', () => {
-  S.draft.jingban.templates = { ...DEFAULT_JB_TPL };
-  S.draft.alert.templates = { ...DEFAULT_MAIL_TPL };
+  S.draft.jingban.templates = { alertTitle: '', alertBody: '', recoverTitle: '', recoverBody: '' };
+  S.draft.alert.templates = { subjectAlert: '', subjectRecover: '', bodyAlert: '', bodyRecover: '' };
   markDirty('templates');
   fillTpl();
-  toast('文案已恢复默认（草稿），记得保存');
+  toast('文案已恢复内置默认（草稿），记得保存');
 });
 
 /* ══════════ 立即巡检 ══════════ */

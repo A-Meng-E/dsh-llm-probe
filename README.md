@@ -10,7 +10,7 @@
 
 - 看板重做：9 个独立页面（原单页长滚动），底部统一草稿条「保存 / 放弃」，模型清单不再分页、按机房子页浏览。
 - 文案模板：统一变量面板（分组 + 悬浮说明 + 点击插入）、京办正文 2000 字 markdown、邮件 HTML 正文可配、告警/恢复各一组。
-- 京办默认文案与邮件同构：`🔴 故障告警` / `🟢 故障恢复` + markdown 表格 + 恢复时长/延迟。
+- 京办默认文案与邮件同构：`🔴 故障告警` / `🟢 故障恢复` + 逐模型列表 + 恢复时长/延迟。（平台正文按 CommonMark 渲染，**不支持 GFM 表格**，默认模板因此用列表。）
 - 新增运行日志页（`GET /api/logs` 只读路由，3 秒增量轮询）。
 - 收件人/接收人改列表：备注 + 逐条开关；机房显示名可改（`settings.sheetLabels`）。
 
@@ -137,7 +137,7 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 | 键 | 作用 | 上限 |
 |---|---|---|
 | `jingban.templates.alertTitle` / `recoverTitle` | 统一门户/京办卡片标题 | 12 字（平台硬限制） |
-| `jingban.templates.alertBody` / `recoverBody` | 卡片正文，**markdown**，支持多行与表格 | 2000 字 |
+| `jingban.templates.alertBody` / `recoverBody` | 卡片正文，**markdown**，支持多行；平台按 CommonMark 渲染，**不要用 `|` 表格**（会被并成一段） | 2000 字 |
 | `alert.templates.subjectAlert` / `subjectRecover` | 邮件主题（告警/恢复） | 200 字 |
 | `alert.templates.bodyAlert` / `bodyRecover` | 邮件正文，**HTML**，支持内联样式与表格 | 20000 字 |
 
@@ -161,7 +161,7 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 |---|---|
 | `{{models_md_bullets}}` | 多行 `- 模型名`（无序列表，只有名称） |
 | `{{models_md_list}}` | 多行 `- 模型名：原因` |
-| `{{models_md_table}}` | 多行 `| 模型 | 原因 |`（写在 markdown 表头下面） |
+| `{{models_md_table}}` | 多行 `| 模型 | 原因 |`（仅少数支持 GFM 表格的渲染端可用；平台详情页不支持，优先 `{{models_md_list}}`） |
 | `{{models_inline}}` | 一行 `模型(原因)、模型(原因)` |
 
 恢复模板可写**语义别名**（同值，名字更直白）：`{{recovered_md_bullets}}` `{{recovered_md_list}}` `{{recovered_md_table}}` `{{recovered_inline}}`。
@@ -179,10 +179,10 @@ git clone https://github.com/<you>/dsh-llm-probe.git "<任意目录>\dsh-llm-pro
 
 **兼容**：旧名 `{{name}} {{names}} {{reason}} {{ok}} {{okRatio}} {{runId}} {{url}} {{status}} {{error}} {{failStreak}} {{latencyMs}} {{duration}} {{models_table}} {{models_list}} {{models_bullets}} {{models_rows}}` 全部仍然可用（老模板不会失效），但新模板请用上面的新名——`{{name}}` 只代表「当前这一个模型」，要列全部请用列表类变量。
 
-- **留空 = 用内置默认文案**，默认文案自 v1.7 起与邮件告警同构：标题 `🔴 故障告警` / `🟢 故障恢复`，正文为 `## 故障告警` / `### 异常模型详情`（markdown 表格）/ `### 服务状态` + 处置提示；恢复通知额外给出「恢复模型数 / 故障持续时长 / 当前响应延迟」和已恢复模型表。保存时超长直接拒绝（不会等到发送时才被平台截断）。
+- **未配置 = 用内置默认文案**（看板表单会直接把内置内容填进输入框，改一行即另存为自定义；原样保存仍按「未配置」落盘，默认随版本升级）。默认标题 `🔴 故障告警` / `🟢 故障恢复`，正文为 `## 故障告警` / `### 异常模型详情`（**逐模型列表**，因为平台按 CommonMark 渲染、不支持表格）/ `### 服务状态` + 处置提示；恢复通知额外给出「恢复模型数 / 故障持续时长 / 当前响应延迟」和已恢复模型列表。保存时超长直接拒绝（不会等到发送时才被平台截断）。
 - 时长类变量：`{{down_minutes}}`（首次失败→恢复的分钟数，形如 `6 分钟`）、`{{latency_ms}}`（恢复时的平均延迟）、`{{fail_streak}}`（连续失败次数）。
 - 单行正文仍会走 `fitText()` 兜底并保留 `#runId` 末 8 位；**多行（markdown）正文不再自动追加轮次号**，需要就写 `{{run_id}}`。
-- 看板「文案模板」页右侧有 4 个实时预览：统一门户告警/恢复（markdown 渲染）、邮件告警/恢复（HTML 渲染）。「填入示例模板」载入的是无序列表版（内置默认则是表格版）；两种都只是文案，改完照常保存即可。
+- 看板「文案模板」页右侧有 4 个实时预览：统一门户告警/恢复（markdown 渲染）、邮件告警/恢复（HTML 渲染）。未自定义时左侧输入框直接显示内置默认（京办 markdown / 邮件 HTML），不再只显示「留空」占位；「填入示例模板」是另一套精简示例，「恢复内置默认」清空草稿并重新显示内置内容。
 
 ### 机房显示名（可选）
 

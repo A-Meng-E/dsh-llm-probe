@@ -43,6 +43,56 @@ function layout({ title, color, rows, footer }) {
   </div>`;
 }
 
+/**
+ * 邮件正文默认模板（HTML）。看板「文案模板」页在未配置时直接展示这份内容，
+ * 用户改一行就能保存成自定义模板；内置渲染出的邮件与它逐字一致。
+ * 变量一律用 html_* 安全转义版，避免错误信息里的 < > & 破坏版式。
+ */
+function mailDefaultBody({ title, color, rows, footer }) {
+  const body = rows
+    .map(([k, v]) => `\n      <tr>
+        <td style="padding:10px 20px;color:#6b7280;border-bottom:1px solid #f3f4f6;vertical-align:top;white-space:nowrap;width:120px">${k}</td>
+        <td style="padding:10px 20px;color:#111827;border-bottom:1px solid #f3f4f6;word-break:break-all">${v}</td>
+      </tr>`)
+    .join('');
+  return `<div style="font-family:-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">
+    <div style="background:${color};color:#fff;padding:16px 20px;font-size:18px;font-weight:600">${title}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${body}</table>
+    <div style="padding:14px 20px;color:#6b7280;font-size:12px;background:#f9fafb">${footer}</div>
+  </div>`;
+}
+
+export const DEFAULT_MAIL_TEMPLATES = {
+  subjectAlert: '【大模型接口告警】{{model}} 检测异常',
+  subjectRecover: '【大模型接口恢复】{{model}} 已恢复正常',
+  bodyAlert: mailDefaultBody({
+    title: '🔴 故障告警',
+    color: '#dc2626',
+    rows: [
+      ['告警状态', '🔴 故障告警'],
+      ['接口名称', '{{html_model}}'],
+      ['接口地址', '{{html_url}}'],
+      ['检测时间', '{{time}}'],
+      ['连续失败次数', '{{fail_streak}} 次'],
+      ['错误详情', '{{html_reason}}'],
+      ['响应摘要', '{{html_error_or_none}}'],
+    ],
+    footer: '可访问监控面板查看详细数据。此邮件由大模型接口巡检自动发送，请勿直接回复。',
+  }),
+  bodyRecover: mailDefaultBody({
+    title: '🟢 故障恢复',
+    color: '#059669',
+    rows: [
+      ['告警状态', '🟢 故障恢复'],
+      ['接口名称', '{{html_model}}'],
+      ['恢复时间', '{{time}}'],
+      ['故障持续时长', '{{down_minutes}}'],
+      ['当前响应延迟', '{{latency_text}}'],
+    ],
+    footer: '接口已恢复正常运行。可访问监控面板查看详细数据。此邮件由大模型接口巡检自动发送。',
+  }),
+};
+
 function mailVars(entry, m, kind = 'alert') {
   const name = entry.service || entry.name;
   const errDetail = entry.status
@@ -67,6 +117,12 @@ function mailVars(entry, m, kind = 'alert') {
     fail_streak: failStreak,
     latency_ms: entry.latencyMs ?? '',
     down_minutes: downMin,
+    // 模板里可安全插入 HTML 的转义版（默认模板用这些）
+    html_model: esc(name),
+    html_url: esc(entry.url || ''),
+    html_reason: esc(errDetail),
+    html_error_or_none: esc(String(entry.error || '').slice(0, MAX_MAIL_ERROR_CHARS)) || '（无响应内容）',
+    latency_text: entry.latencyMs == null ? '—' : `${entry.latencyMs} ms`,
     models_html_rows: rows,
     models_md_list: `${name}：${errDetail}`,
     models_md_bullets: `- ${name}`,
@@ -114,10 +170,11 @@ function buildAlertMail({ entry, m, templates = null }) {
   });
   const tpl = templates && typeof templates === 'object' ? templates : null;
   const vars = mailVars(entry, m, 'alert');
-  const subjectTpl = str(tpl?.subjectAlert) || '【大模型接口告警】{{model}} 检测异常';
+  const subjectTpl = str(tpl?.subjectAlert) || DEFAULT_MAIL_TEMPLATES.subjectAlert;
   const subject = renderTemplate(subjectTpl, { ...vars, error: String(entry.error || '').slice(0, 60) });
-  const bodyTpl = str(tpl?.bodyAlert);
-  const htmlOut = bodyTpl ? renderTemplate(bodyTpl, vars) || html : html;
+  // 未配置正文 → 用内置 HTML 模板（与看板展示的默认内容一致）
+  const bodyTpl = str(tpl?.bodyAlert) || DEFAULT_MAIL_TEMPLATES.bodyAlert;
+  const htmlOut = renderTemplate(bodyTpl, vars) || html;
   return { subject, html: htmlOut };
 }
 
@@ -140,10 +197,11 @@ function buildRecoverMail({ entry, m, templates = null }) {
   const tpl2 = templates && typeof templates === 'object' ? templates : null;
   const vars = mailVars(entry, m, 'recover');
   vars.duration = mins == null ? '未知' : `${mins} 分钟`;
-  const subjectTpl = str(tpl2?.subjectRecover) || '【大模型接口恢复】{{model}} 已恢复正常';
+  vars.down_minutes = vars.duration;
+  const subjectTpl = str(tpl2?.subjectRecover) || DEFAULT_MAIL_TEMPLATES.subjectRecover;
   const subject = renderTemplate(subjectTpl, vars);
-  const bodyTpl = str(tpl2?.bodyRecover);
-  const htmlOut = bodyTpl ? renderTemplate(bodyTpl, vars) || html : html;
+  const bodyTpl = str(tpl2?.bodyRecover) || DEFAULT_MAIL_TEMPLATES.bodyRecover;
+  const htmlOut = renderTemplate(bodyTpl, vars) || html;
   return { subject, html: htmlOut };
 }
 

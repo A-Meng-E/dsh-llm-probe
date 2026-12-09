@@ -74,26 +74,28 @@ test('fitText 按字符截断并补省略号', () => {
   assert.equal(fitText('abc', 0), '');
 });
 
-test('buildCard 单模型告警：内置模板与邮件同构（markdown 表格 + 服务状态）', () => {
+test('buildCard 单模型告警：内置模板用列表（平台不支持表格）+ 服务状态', () => {
   const c = buildCard({ kind: 'alert', items: [{ name: 'autogen-x0zh', reason: '空后端' }], ok: 68, total: 69, runId: '18342' });
   assert.equal(c.title, '🔴 故障告警');
   assert.ok(Array.from(c.title).length <= MAX_TITLE);
   assert.ok(Array.from(c.content).length <= MAX_CONTENT);
   assert.match(c.content, /^## 故障告警/);
-  assert.match(c.content, /\| autogen-x0zh \| 空后端 \|/);
+  assert.match(c.content, /- autogen-x0zh：空后端/);
   assert.match(c.content, /\*\*68\/69 正常\*\*/);
   // 多行正文不再追加轮次号
   assert.ok(!c.content.includes('#18342'));
+  // CommonMark 会把连续「|」行并成一段，默认模板里不能再出现表格语法
+  assert.ok(!/^\|.*\|$/m.test(c.content), '默认文案不应含 markdown 表格行');
 });
 
-test('buildCard 多模型：逐个进表格，不再「等」省略', () => {
+test('buildCard 多模型：逐个进列表，不再「等」省略', () => {
   const items = [
     { name: 'a-model', reason: '超时' },
     { name: 'b-model', reason: '502' },
     { name: 'c-model', reason: '空后端' },
   ];
   const c3 = buildCard({ kind: 'alert', items, ok: 66, total: 69, runId: '1' });
-  for (const it of items) assert.ok(c3.content.includes(`| ${it.name} | ${it.reason} |`));
+  for (const it of items) assert.ok(c3.content.includes(`- ${it.name}：${it.reason}`));
   assert.ok(Array.from(c3.content).length <= MAX_CONTENT);
 
   const c5 = buildCard({
@@ -103,7 +105,7 @@ test('buildCard 多模型：逐个进表格，不再「等」省略', () => {
     total: 69,
     runId: '2',
   });
-  assert.ok(c5.content.includes('| e-model | 超时 |'));
+  assert.ok(c5.content.includes('- e-model：超时'));
   assert.ok(!c5.content.includes(' 等'));
   assert.ok(Array.from(c5.content).length <= MAX_CONTENT);
 });
@@ -121,8 +123,8 @@ test('buildCard 恢复通知：列出恢复的模型与故障时长', () => {
   assert.match(c.content, /^## 故障恢复/);
   assert.match(c.content, /\*\*恢复模型数\*\*：2 个/);
   assert.match(c.content, /\*\*故障持续时长\*\*：6 分钟/);
-  assert.match(c.content, /\| a-model \|/);
-  assert.match(c.content, /\| b-model \|/);
+  assert.match(c.content, /- a-model：/);
+  assert.match(c.content, /- b-model：/);
   assert.ok(Array.from(c.content).length <= MAX_CONTENT);
 });
 

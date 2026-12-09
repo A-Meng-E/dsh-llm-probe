@@ -108,7 +108,13 @@ export function normalizeRecipients(spec = {}) {
   };
 }
 
-/** 卡片文案默认模板：未配置 settings.jingban.templates 时使用，输出与旧版逐字一致。 */
+/**
+ * 卡片文案默认模板：未配置 settings.jingban.templates 时使用。
+ *
+ * 注意：平台详情页按 CommonMark 渲染（不支持 GFM 表格）。写「| a | b |」表格时，
+ * 连续几行会被合并成一个普通段落、`| --- |` 原样露出来。因此默认模板一律用列表；
+ * `{{models_md_table}}` 仍保留，供确认支持表格的渲染端使用。
+ */
 export const DEFAULT_CARD_TEMPLATES = {
   alertTitle: '🔴 故障告警',
   alertBody: [
@@ -119,9 +125,7 @@ export const DEFAULT_CARD_TEMPLATES = {
     '',
     '### 异常模型详情',
     '',
-    '| 异常模型 | 错误详情 |',
-    '| --- | --- |',
-    '{{models_md_table}}',
+    '{{models_md_list}}',
     '',
     '### 服务状态',
     '',
@@ -140,9 +144,7 @@ export const DEFAULT_CARD_TEMPLATES = {
     '',
     '### 已恢复的模型',
     '',
-    '| 模型 | 说明 |',
-    '| --- | --- |',
-    '{{recovered_md_table}}',
+    '{{recovered_md_list}}',
     '',
     '### 服务状态',
     '',
