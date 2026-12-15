@@ -930,6 +930,43 @@ const server = http.createServer(async (req, res) => {
             }
             th.recoverTimes = Math.round(r);
           }
+          // 性能阈值：0 = 关闭；TTFT 默认 3000ms，TPOT 默认 200ms/token
+          if (th.ttftMs != null && th.ttftMs !== '') {
+            const v = Number(th.ttftMs);
+            if (!Number.isFinite(v) || v < 0 || v > 600000) {
+              return json(400, { error: 'TTFT 阈值需在 0–600000 毫秒之间（0 表示关闭）' });
+            }
+            th.ttftMs = Math.round(v);
+          }
+          if (th.tpotMs != null && th.tpotMs !== '') {
+            const v = Number(th.tpotMs);
+            if (!Number.isFinite(v) || v < 0 || v > 60000) {
+              return json(400, { error: 'TPOT 阈值需在 0–60000 毫秒/token 之间（0 表示关闭）' });
+            }
+            th.tpotMs = Math.round(v);
+          }
+          // 单模型覆盖：{ "<模型 id|name>": { ttftMs?, tpotMs? } }；0=关闭该项，缺省=跟随全局
+          if (th.perModel && typeof th.perModel === 'object' && !Array.isArray(th.perModel)) {
+            const per = {};
+            for (const [key, val] of Object.entries(th.perModel)) {
+              const k = String(key || '').trim();
+              if (!k || k.length > 300 || !val || typeof val !== 'object') continue;
+              const row = {};
+              for (const [kk, max] of [['ttftMs', 600000], ['tpotMs', 60000]]) {
+                const raw = val[kk];
+                if (raw == null || raw === '') continue;
+                const n = Number(raw);
+                if (!Number.isFinite(n) || n < 0 || n > max) {
+                  return json(400, { error: `模型「${k}」的 ${kk} 需在 0–${max} 之间（0 表示关闭）` });
+                }
+                row[kk] = Math.round(n);
+              }
+              if (Object.keys(row).length) per[k] = row;
+            }
+            th.perModel = per;
+          } else {
+            delete th.perModel;
+          }
           next.alert = { ...a, smtp, threshold: th };
         }
         // 文案模板：超长直接拒绝（京办标题 12 / 正文 75 是平台硬上限）

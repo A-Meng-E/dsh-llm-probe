@@ -205,6 +205,132 @@ function buildRecoverMail({ entry, m, templates = null }) {
   return { subject, html: htmlOut };
 }
 
+/** 性能告警默认阈值（ms）：TTFT 首 token 时间，TPOT 每 token 生成时间。 */
+export const DEFAULT_PERF_LIMITS = { ttftMs: 3000, tpotMs: 200 };
+/** 指标展示信息：metric → 名称/单位/entry 字段。 */
+const PERF_META = {
+  ttft: { label: 'TTFT', unit: 'ms', field: 'ttftMs', limitKey: 'ttftMs', hint: '首 token 响应时间' },
+  tpot: { label: 'TPOT', unit: 'ms/token', field: 'tpotMs', limitKey: 'tpotMs', hint: '每 token 生成时间' },
+};
+
+/**
+ * 读取性能阈值，支持单模型覆盖：
+ *   alert.threshold.perModel[<模型 id 或 name>].ttftMs / .tpotMs
+ * 优先级：单模型值 → 全局 alert.threshold.* → 内置默认（3000 / 200）；
+ * 显式 0/负数 = 关闭该项；空串视为「未设置」继续向上回退。
+ */
+export function perfLimitFor(alertCfg, metric, modelKey) {
+  const meta = PERF_META[metric];
+  if (!meta) return 0;
+  let raw;
+  let own = null;
+  const per = alertCfg?.threshold?.perModel;
+  if (per && typeof per === 'object' && modelKey != null) {
+    const hit = per[String(modelKey)];
+    if (hit && typeof hit === 'object') own = hit;
+  }
+  if (own) {
+    const v = own[meta.limitKey];
+    if (v != null && v !== '') raw = v;
+  }
+  if (raw === undefined) raw = alertCfg?.threshold?.[meta.limitKey];
+  const n = raw == null || raw === '' ? DEFAULT_PERF_LIMITS[meta.limitKey] : Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** 全局阈值（忽略单模型覆盖），保留给旧调用方。 */
+export function perfLimitOf(alertCfg, metric) {
+  return perfLimitFor(alertCfg, metric, null);
+}
+
+/**
+ * 某个巡检结果的最终阈值：按 e.id 命中单模型覆盖（含显式 0=关闭），
+ * 未命中再看 e.name，最后回退全局。
+ */
+export function perfLimitForEntry(alertCfg, metric, entry) {
+  const meta = PERF_META[metric];
+  if (!meta) return 0;
+  const per = alertCfg?.threshold?.perModel;
+  if (per && typeof per === 'object') {
+    for (const key of [entry?.id, entry?.name]) {
+      if (key == null) continue;
+      const own = per[String(key)];
+      if (!own || typeof own !== 'object') continue;
+      const v = own[meta.limitKey];
+      if (v == null || v === '') continue;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+  }
+  return perfLimitFor(alertCfg, metric, null);
+}
+
+/**
+ * 单个模型的性能告警状态机（纯函数，便于单测）。
+ * 超过阈值立即告警一次（不重复发）；回落到阈值内持续 recoverTimes 轮后发恢复。
+ * @returns {{next:{slow:number,ok:number,alerted:boolean,last:number|null}, action:'alert'|'recover'|null}}
+ */
+export function evalPerf(prev, value, limit, recoverTimes = 3) {
+  const st = {
+    slow: Number(prev?.slow) || 0,
+    ok: Number(prev?.ok) || 0,
+    alerted: !!prev?.alerted,
+    last: prev?.last ?? null,
+  };
+  const v = Number(value);
+  if (value == null || !Number.isFinite(v)) return { next: st, action: null };
+  st.last = v;
+  if (!limit || limit <= 0) {
+    return { next: { slow: 0, ok: 0, alerted: false, last: v }, action: null };
+  }
+  if (v > limit) {
+    st.slow += 1;
+    st.ok = 0;
+    if (!st.alerted) {
+      st.alerted = true;
+      return { next: st, action: 'alert' };
+    }
+    return { next: st, action: null };
+  }
+  st.slow = 0;
+  st.ok += 1;
+  if (st.alerted && st.ok >= Math.max(1, Number(recoverTimes) || 3)) {
+    return { next: { slow: 0, ok: 0, alerted: false, last: v }, action: 'recover' };
+  }
+  return { next: st, action: null };
+}
+
+/** 性能告警 / 恢复邮件：固定版式（不走可配模板，避免与故障告警文案混淆）。 */
+function buildPerfMail({ entry, metric, value, limit, phase, recoverTimes = 3 }) {
+  const meta = PERF_META[metric];
+  const name = entry.service || entry.name;
+  const num = (n) => Number(n).toLocaleString('zh-CN');
+  const isRecover = phase === 'recover';
+  const title = isRecover ? `🟢 ${meta.label} 恢复` : `🟠 ${meta.label} 告警`;
+  const html = layout({
+    title,
+    color: isRecover ? '#059669' : '#d97706',
+    rows: [
+      ['告警状态', title],
+      ['接口名称', esc(name)],
+      ['接口地址', esc(entry.url || '')],
+      ['检测时间', fmtLocal(entry.at || new Date().toISOString())],
+      ['告警指标', `${meta.label}（${meta.hint}）`],
+      ['当前值', `${num(value)} ${meta.unit}`],
+      ['告警阈值', `${num(limit)} ${meta.unit}`],
+      ...(isRecover ? [['恢复条件', `连续 ${Math.max(1, Number(recoverTimes) || 3)} 轮低于阈值`]] : []),
+      ['模型', esc(entry.name || name)],
+    ],
+    footer: isRecover
+      ? '性能指标已回落到阈值内。此邮件由大模型接口巡检自动发送。'
+      : '该模型仍可正常返回，但性能低于预期，请关注上游负载。此邮件由大模型接口巡检自动发送。',
+  });
+  const subject = isRecover
+    ? `【大模型接口性能恢复】${name} ${meta.label} 已回落至 ${num(value)}${meta.unit}`
+    : `【大模型接口性能告警】${name} ${meta.label} ${num(value)}${meta.unit} 超阈值 ${num(limit)}${meta.unit}`;
+  return { subject, html };
+}
+
 /**
  * 处理一轮巡检的告警。
  * @param {{entries:Array, alertCfg:object, statePath:string, log:Function}} opts
@@ -227,6 +353,8 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
 
   const failTimes = Math.max(1, Number(cfg.threshold?.failTimes ?? 3));
   const recoverTimes = Math.max(1, Number(cfg.threshold?.recoverTimes ?? 3));
+  // 性能阈值：0 = 关闭；TTFT 默认 3000ms，TPOT 默认 200ms/token
+  const perfLimits = { ttft: perfLimitOf(cfg, 'ttft'), tpot: perfLimitOf(cfg, 'tpot') };
 
   let state = { models: {} };
   try {
@@ -240,6 +368,8 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   const models = state.models || {};
   let alerts = 0;
   let recovers = 0;
+  let perfAlerts = 0;
+  let perfRecovers = 0;
   let smtpBroken = false;
   const alertNames = [];
   const recoverNames = [];
@@ -282,7 +412,6 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
         if (r.ok) {
           m.alerted = false;
           m.recoveredAt = new Date().toISOString();
-          m.firstFailAt = null;
           recovers++;
           recoverNames.push(e.service || e.name);
           {
@@ -295,10 +424,53 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
               latencyMs: e.latencyMs ?? null,
             });
           }
+          m.firstFailAt = null;
           log(`恢复邮件已发送: ${e.service || e.name}（连续成功 ${m.okStreak} 次）`);
         } else {
           smtpBroken = true;
           log(`恢复邮件发送失败（本轮不再尝试）: ${r.error}`);
+        }
+      }
+
+      // ── 性能告警：TTFT / TPOT（模型正常返回但变慢） ──
+      if (String(e.kind || '') === 'chat') {
+        m.perf = m.perf && typeof m.perf === 'object' ? m.perf : {};
+        for (const metric of Object.keys(PERF_META)) {
+          const meta = PERF_META[metric];
+          // 非流式模型没有真实的 TTFT/TPOT（ttft 等于总耗时、tpot 由总耗时推算），
+          // 不参与性能告警，避免升级后大量误报。
+          if (e.streamed !== true) continue;
+          // 单模型覆盖优先（id → name → 全局）；显式 0 表示该模型关闭该项
+          const limit = perfLimitForEntry(cfg, metric, e);
+          if (!limit) continue;
+          const p = evalPerf(m.perf[metric], e[meta.field], limit, recoverTimes);
+          m.perf[metric] = p.next;
+          if (!p.action || smtpBroken) continue;
+          const value = p.next.last;
+          const shown = `${Number(value).toLocaleString('zh-CN')}${meta.unit}`;
+          const limitShown = `${Number(limit).toLocaleString('zh-CN')}${meta.unit}`;
+          const r = await sendHtmlMail(smtp, {
+            to: receivers,
+            ...buildPerfMail({ entry: e, metric, value, limit, phase: p.action, recoverTimes }),
+          });
+          if (!r.ok) {
+            smtpBroken = true;
+            log(`性能告警邮件发送失败（本轮不再尝试）: ${r.error}`);
+            continue;
+          }
+          if (p.action === 'alert') {
+            alerts++;
+            perfAlerts++;
+            alertNames.push(e.service || e.name);
+            alertItems.push({ name: e.service || e.name, reason: `${meta.label} ${shown} 超阈值 ${limitShown}` });
+            log(`性能告警邮件已发送: ${e.service || e.name}（${meta.label} ${shown} > ${limitShown}）`);
+          } else {
+            recovers++;
+            perfRecovers++;
+            recoverNames.push(e.service || e.name);
+            recoverItems.push({ name: e.service || e.name, reason: `${meta.label} 回落至 ${shown}（阈值 ${limitShown}）`, latencyMs: e.latencyMs ?? null });
+            log(`性能恢复邮件已发送: ${e.service || e.name}（${meta.label} ${shown} ≤ ${limitShown}）`);
+          }
         }
       }
     }
@@ -310,7 +482,7 @@ export async function runAlerts({ entries, alertCfg, statePath, log = () => {} }
   } catch (e) {
     log(`告警状态写入失败: ${e.message}`);
   }
-  return { alerts, recovers, alertNames, recoverNames, alertItems, recoverItems, failTimes };
+  return { alerts, recovers, perfAlerts, perfRecovers, alertNames, recoverNames, alertItems, recoverItems, failTimes, perfLimits };
 }
 
 /**
@@ -384,4 +556,4 @@ export async function pushRoundNotices({
   return { pushed, failed };
 }
 
-export { buildAlertMail, buildRecoverMail };
+export { buildAlertMail, buildRecoverMail, buildPerfMail };
